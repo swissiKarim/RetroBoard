@@ -1,7 +1,7 @@
 schemaVersion: 4
 rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). Root npm
-  scripts delegate to bash ci scripts. start-api.sh skips build when api/dist already
-  exists (built by verify step), then retries prisma migrate until pg is ready.
+  scripts delegate to bash ci scripts. start-api.sh runs npm install + build only
+  when dist missing, then retries prisma migrate until pg ready.
 
   '
 components:
@@ -49,7 +49,7 @@ services:
   port: 3000
   health:
     http: /healthz
-    timeoutSec: 90
+    timeoutSec: 240
   env:
     DB_HOST: pg
     DB_NAME: retroboard
