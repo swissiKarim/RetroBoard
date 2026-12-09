@@ -1,5 +1,7 @@
 schemaVersion: 4
-rationale: 'greenfield: derived from requirement (deterministic)'
+rationale: Monorepo with api (Fastify/Node) and web (React/Vite); root npm scripts
+  delegate to bash ci scripts that run npm install then build/lint/test; api service
+  for SC-1 health check
 components:
 - name: app
   path: .
@@ -20,26 +22,25 @@ components:
     test:
       command: npm test
       source: platform_default
-  artifacts_ignore: []
+  artifacts_ignore:
+  - node_modules/
+  - api/node_modules/
+  - web/node_modules/
+  - api/dist/
+  - web/dist/
 definition_of_done:
-- npm run build läuft ohne Fehler
-- npm run lint läuft ohne Fehler
-- npm test läuft ohne Fehler
-- GET /healthz antwortet auf Port 3000 (Dienst api)
+- npm run build passes (installs deps, tsc + vite build for both packages)
+- npm run lint passes (installs deps, eslint zero errors for both packages)
+- npm test passes (installs deps, vitest green for both packages)
+- GET /healthz on api returns HTTP 200 with JSON {status:'ok'}
 network:
   needs: []
 services:
 - name: api
-  start: docker compose up
+  start: bash scripts/start-api.sh
   port: 3000
   health:
     http: /healthz
-    timeoutSec: 30
-- name: web
-  start: docker compose up
-  port: 5173
-  health:
-    tcp: true
-    timeoutSec: 30
+    timeoutSec: 60
   preview:
-    path: /
+    path: /healthz
