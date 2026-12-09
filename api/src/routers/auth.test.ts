@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { vi } from 'vitest';
 
 vi.mock('../db.js', () => {
-  const users = new Map<string, { id: string; email: string; passwordHash: string; role: string; createdAt: Date; updatedAt: Date }>();
+  const users = new Map<string, { id: string; email: string; passwordHash: string; role: string; locked: boolean; createdAt: Date; updatedAt: Date }>();
   return {
     prisma: {
       user: {
@@ -29,6 +29,7 @@ vi.mock('../db.js', () => {
             email: data.email,
             passwordHash: data.passwordHash,
             role: 'PARTICIPANT',
+            locked: false,
             createdAt: new Date(),
             updatedAt: new Date(),
           };
