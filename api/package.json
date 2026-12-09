@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npx --no-install tsc",
-    "lint": "npx --no-install eslint src --ext .ts",
-    "test": "npx --no-install vitest run --reporter=junit --outputFile=../.agentsphere/reports/api-junit.xml",
+    "build": "tsc",
+    "lint": "eslint src --ext .ts",
+    "test": "vitest run --reporter=junit --outputFile=../.agentsphere/reports/api-junit.xml",
     "start": "node dist/main.js",
-    "dev": "npx --no-install tsx watch src/main.ts"
+    "dev": "tsx watch src/main.ts"
   },
   "dependencies": {
     "fastify": "^4.27.0",

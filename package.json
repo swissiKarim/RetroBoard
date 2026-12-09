@@ -10,5 +10,17 @@
     "build": "npm run build --workspace=api && npm run build --workspace=web",
     "lint": "npm run lint --workspace=api && npm run lint --workspace=web",
     "test": "npm run test --workspace=api && npm run test --workspace=web"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^7.13.0",
+    "@typescript-eslint/parser": "^7.13.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "eslint": "^8.57.0",
+    "eslint-plugin-react": "^7.34.3",
+    "eslint-plugin-react-hooks": "^4.6.2",
+    "tsx": "^4.15.6",
+    "typescript": "^5.4.5",
+    "vite": "^5.3.1",
+    "vitest": "^1.6.0"
   }
 }
