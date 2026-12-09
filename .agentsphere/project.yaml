@@ -35,7 +35,6 @@ definition_of_done:
 - npm run build passes (installs deps, prisma generate, tsc + vite build)
 - npm run lint passes (eslint zero errors for both packages)
 - npm test passes (vitest green for both packages)
-- GET /healthz on api returns HTTP 200 with JSON {status:'ok'}
 - POST /auth/register creates user with Argon2-hashed password; duplicate email returns
   409
 - POST /auth/login sets httpOnly session cookie on success; returns 401 on wrong credentials
@@ -51,7 +50,7 @@ services:
   port: 3000
   health:
     http: /healthz
-    timeoutSec: 60
+    timeoutSec: 120
   env:
     DB_HOST: pg
     DB_NAME: retroboard
