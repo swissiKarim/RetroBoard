@@ -3,6 +3,9 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   runs npm install + build + prisma migrate (with retry). api/dist built fresh each
   deploy. seed-api.sh verifies register endpoint works after health.
 
+  US-21: Security hardening — @fastify/helmet for OWASP headers, DELETE /users/me
+  for DSGVO erasure, .env.example for secret documentation.
+
   '
 components:
 - name: app
@@ -42,6 +45,10 @@ definition_of_done:
   with joined=true
 - DELETE /teams/:id returns 204 for owner; cascades all Retros/Cards/Groups/Votes/Actions
 - DELETE /teams/:id returns 403 for non-owner
+- All API responses include X-Content-Type-Options nosniff and X-Frame-Options DENY
+  via @fastify/helmet
+- DELETE /users/me returns 200 with deleted=true and removes user record (DSGVO erasure)
+- .env.example exists at repo root documenting all required env vars
 network:
   needs: []
 services:
