@@ -4,7 +4,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 
-# Run vitest in web package
-npm run test --workspace=web 2>&1
+# Run vitest in web package - redirect all output to stderr
+npm run test --workspace=web >&2
 
-echo '{"exit_code": 0}'
+printf '{"exit_code": 0}\n'

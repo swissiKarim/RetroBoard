@@ -4,8 +4,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 
-# Run tsc and eslint in api package
-npm run build --workspace=api
-npm run lint --workspace=api
+# Run tsc (via build) and eslint in api package - redirect all output to stderr
+npm run build --workspace=api >&2
+npm run lint --workspace=api >&2
 
-echo '{"exit_code": 0}'
+printf '{"exit_code": 0}\n'
