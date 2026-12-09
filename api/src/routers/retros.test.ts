@@ -11,6 +11,7 @@ vi.mock('../db.js', () => {
   const members = new Map<string, { id: string; teamId: string; userId: string; role: string; joinedAt: Date }>();
   const retros = new Map<string, { id: string; title: string; template: string; phase: string; teamId: string; facilitatorId: string; createdAt: Date; updatedAt: Date }>();
   const invites = new Map<string, { id: string; token: string; teamId: string; expiresAt: Date; usedAt: Date | null; createdAt: Date }>();
+  const cards = new Map<string, { id: string; content: string; column: string; retroId: string; authorId: string; groupId: string | null; createdAt: Date; updatedAt: Date }>();
 
   let seq = 0;
   const uid = (prefix: string) => `${prefix}-${++seq}`;
@@ -125,6 +126,30 @@ vi.mock('../db.js', () => {
             }
           }
           return Promise.resolve(null);
+        }),
+      },
+      card: {
+        create: vi.fn(({ data }: { data: { content: string; column: string; retroId: string; authorId: string } }) => {
+          const card = {
+            id: uid('card'),
+            content: data.content,
+            column: data.column,
+            retroId: data.retroId,
+            authorId: data.authorId,
+            groupId: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          cards.set(card.id, card);
+          return Promise.resolve({ ...card });
+        }),
+        findMany: vi.fn(({ where }: { where: { retroId: string; authorId?: string } }) => {
+          const result = [...cards.values()].filter(c => {
+            if (c.retroId !== where.retroId) return false;
+            if (where.authorId !== undefined && c.authorId !== where.authorId) return false;
+            return true;
+          });
+          return Promise.resolve(result.map(c => ({ ...c })));
         }),
       },
     },
@@ -435,6 +460,176 @@ describe('Retros API', () => {
         headers: { cookie: user.sessionCookie },
       });
       expect(res.statusCode).toBe(404);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // AC-1: POST /retros/:id/cards — creates card, authorId stored but never
+  // returned in response
+  // ---------------------------------------------------------------------------
+  describe('POST /retros/:id/cards (AC-1)', () => {
+    it('creates a card and returns 201 without authorId', async () => {
+      const user = await loginWithCsrf(app, `card-create-${Date.now()}@test.com`);
+      const teamId = await createTeam(user, 'Card Team');
+      const retro = await createRetro(user, teamId);
+
+      const { csrfToken, csrfCookie } = await getCsrf(app, user.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/cards`,
+        headers: authHeaders(user.sessionCookie, csrfToken, csrfCookie),
+        payload: { content: 'It went well', column: 'CONTINUE' },
+      });
+
+      expect(res.statusCode).toBe(201);
+      const body = res.json();
+      expect(body.content).toBe('It went well');
+      expect(body.column).toBe('CONTINUE');
+      expect(body.authorId).toBeUndefined();
+    });
+
+    it('returns 400 when content or column is missing', async () => {
+      const user = await loginWithCsrf(app, `card-400-${Date.now()}@test.com`);
+      const teamId = await createTeam(user, 'Card400 Team');
+      const retro = await createRetro(user, teamId);
+
+      const { csrfToken, csrfCookie } = await getCsrf(app, user.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/cards`,
+        headers: authHeaders(user.sessionCookie, csrfToken, csrfCookie),
+        payload: { content: 'missing column' },
+      });
+
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('returns 403 for non-team-member', async () => {
+      const owner = await loginWithCsrf(app, `card-owner-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, 'Card403 Team');
+      const retro = await createRetro(owner, teamId);
+
+      const stranger = await loginWithCsrf(app, `card-stranger-${Date.now()}@test.com`);
+      const { csrfToken, csrfCookie } = await getCsrf(app, stranger.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/cards`,
+        headers: authHeaders(stranger.sessionCookie, csrfToken, csrfCookie),
+        payload: { content: 'Sneaky card', column: 'START' },
+      });
+
+      expect(res.statusCode).toBe(403);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // AC-2 & AC-3: GET /retros/:id/cards — anonymity enforcement per phase
+  // ---------------------------------------------------------------------------
+  describe('GET /retros/:id/cards (AC-2 & AC-3)', () => {
+    it('COLLECT phase: participant sees only their own cards (not others)', async () => {
+      const facilitator = await loginWithCsrf(app, `coll-fac-${Date.now()}@test.com`);
+      const teamId = await createTeam(facilitator, 'Collect Team');
+      const retro = await createRetro(facilitator, teamId);
+
+      // Invite participant B
+      const { csrfToken: invCsrf, csrfCookie: invCsrfCookie } = await getCsrf(app, facilitator.sessionCookie);
+      const invRes = await app.inject({
+        method: 'POST',
+        url: `/teams/${teamId}/invites`,
+        headers: authHeaders(facilitator.sessionCookie, invCsrf, invCsrfCookie),
+      });
+      const { token } = invRes.json() as { token: string };
+      const participantB = await loginWithCsrf(app, `coll-pb-${Date.now()}@test.com`);
+      await app.inject({ method: 'GET', url: `/invites/${token}/accept`, headers: { cookie: participantB.sessionCookie } });
+
+      // Participant A (facilitator) creates a card
+      const { csrfToken: c1, csrfCookie: cc1 } = await getCsrf(app, facilitator.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/cards`,
+        headers: authHeaders(facilitator.sessionCookie, c1, cc1),
+        payload: { content: 'Card by A', column: 'CONTINUE' },
+      });
+
+      // Participant B sees only their own cards (none yet)
+      const resB = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/cards`,
+        headers: { cookie: participantB.sessionCookie },
+      });
+      expect(resB.statusCode).toBe(200);
+      const cardsB = resB.json() as unknown[];
+      expect(cardsB.length).toBe(0);
+
+      // Participant A sees their own card
+      const resA = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/cards`,
+        headers: { cookie: facilitator.sessionCookie },
+      });
+      expect(resA.statusCode).toBe(200);
+      const cardsA = resA.json() as Array<Record<string, unknown>>;
+      expect(cardsA.length).toBe(1);
+      expect(cardsA[0]!.content).toBe('Card by A');
+      // authorId must never be in response
+      expect(cardsA[0]!.authorId).toBeUndefined();
+    });
+
+    it('GROUP phase: all cards visible (without authorId)', async () => {
+      const facilitator = await loginWithCsrf(app, `group-fac-${Date.now()}@test.com`);
+      const teamId = await createTeam(facilitator, 'Group Team');
+      const retro = await createRetro(facilitator, teamId);
+
+      // Invite participant B
+      const { csrfToken: invCsrf, csrfCookie: invCsrfCookie } = await getCsrf(app, facilitator.sessionCookie);
+      const invRes = await app.inject({
+        method: 'POST',
+        url: `/teams/${teamId}/invites`,
+        headers: authHeaders(facilitator.sessionCookie, invCsrf, invCsrfCookie),
+      });
+      const { token } = invRes.json() as { token: string };
+      const participantB = await loginWithCsrf(app, `group-pb-${Date.now()}@test.com`);
+      await app.inject({ method: 'GET', url: `/invites/${token}/accept`, headers: { cookie: participantB.sessionCookie } });
+
+      // A creates a card
+      const { csrfToken: c1, csrfCookie: cc1 } = await getCsrf(app, facilitator.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/cards`,
+        headers: authHeaders(facilitator.sessionCookie, c1, cc1),
+        payload: { content: 'Card by A', column: 'CONTINUE' },
+      });
+
+      // B creates a card
+      const { csrfToken: c2, csrfCookie: cc2 } = await getCsrf(app, participantB.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/cards`,
+        headers: authHeaders(participantB.sessionCookie, c2, cc2),
+        payload: { content: 'Card by B', column: 'START' },
+      });
+
+      // Advance to GROUP phase
+      const { csrfToken: c3, csrfCookie: cc3 } = await getCsrf(app, facilitator.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/phase`,
+        headers: authHeaders(facilitator.sessionCookie, c3, cc3),
+      });
+
+      // B can now see all cards
+      const resB = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/cards`,
+        headers: { cookie: participantB.sessionCookie },
+      });
+      expect(resB.statusCode).toBe(200);
+      const allCards = resB.json() as Array<Record<string, unknown>>;
+      expect(allCards.length).toBe(2);
+      // authorId must never be in response
+      for (const card of allCards) {
+        expect(card.authorId).toBeUndefined();
+      }
     });
   });
 });

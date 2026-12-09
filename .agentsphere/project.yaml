@@ -9,6 +9,10 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   US-05: Admin user lock/unlock — PATCH /admin/users/:id (ADMIN only), locked user
   session rejected with 401 on /protected.
 
+  US-07: Card creation and anonymity — POST /retros/:id/cards stores authorId but
+  never returns it; GET /retros/:id/cards in COLLECT phase returns only own cards,
+  in GROUP+ phase returns all cards (still without authorId).
+
   '
 components:
 - name: app
@@ -60,6 +64,10 @@ definition_of_done:
 - POST /retros/:id/phase advances phase strictly forward; returns 422 on backward/invalid;
   403 for non-facilitator
 - GET /retros/:id returns current phase and template columns
+- POST /retros/:id/cards returns 201 with content and column but without authorId
+- GET /retros/:id/cards in COLLECT phase returns only the caller's own cards (server-side
+  filter)
+- GET /retros/:id/cards in GROUP+ phase returns all cards without authorId
 network:
   needs: []
 services:
