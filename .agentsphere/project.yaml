@@ -1,0 +1,45 @@
+schemaVersion: 4
+rationale: 'greenfield: derived from requirement (deterministic)'
+components:
+- name: app
+  path: .
+  toolchain:
+    image: agentsphere/sandbox-polyglot
+    kind: node
+  verify:
+  - npm run build
+  - npm run lint
+  - npm test
+  verifySlots:
+    build:
+      command: npm run build
+      source: platform_default
+    lint:
+      command: npm run lint
+      source: platform_default
+    test:
+      command: npm test
+      source: platform_default
+  artifacts_ignore: []
+definition_of_done:
+- npm run build läuft ohne Fehler
+- npm run lint läuft ohne Fehler
+- npm test läuft ohne Fehler
+- GET /healthz antwortet auf Port 3000 (Dienst api)
+network:
+  needs: []
+services:
+- name: api
+  start: docker compose up
+  port: 3000
+  health:
+    http: /healthz
+    timeoutSec: 30
+- name: web
+  start: docker compose up
+  port: 5173
+  health:
+    tcp: true
+    timeoutSec: 30
+  preview:
+    path: /
