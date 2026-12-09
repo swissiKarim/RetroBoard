@@ -1,7 +1,8 @@
 schemaVersion: 4
 rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). Root npm
   scripts delegate to bash ci scripts that run npm install then build/lint/test. api
-  service for SC-3 cascade-delete API test; pg sidecar for SC-2 migrate deploy.
+  service for SC-2/SC-3 health API tests; pg sidecar for DB connectivity. SC-1/SC-4
+  are CLI scenarios that spawn the api subprocess to verify JSON log output.
 
   '
 components:
@@ -34,7 +35,10 @@ definition_of_done:
 - npm run build passes (installs deps, prisma generate, tsc + vite build)
 - npm run lint passes (eslint zero errors for both packages)
 - npm test passes (vitest green for both packages)
-- GET /healthz on api returns HTTP 200 with JSON {status:'ok'}
+- GET /healthz on api returns HTTP 200 with JSON {status:'ok', db:'ok'} when DB reachable
+- GET /healthz on api returns HTTP 503 with JSON {status:'degraded', db:'error'} when
+  DB unreachable
+- All API log output is structured JSON (pino) with timestamp, level, requestId fields
 - Prisma schema defines all required models and enums
 - prisma migrate deploy succeeds on clean PostgreSQL
 - Cascade delete removes all dependent rows when a Team is deleted

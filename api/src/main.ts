@@ -14,7 +14,39 @@ import { healthRouter, teamsRouter } from './routers/index.js';
 const app = Fastify({
   logger: {
     level: process.env['LOG_LEVEL'] ?? 'info',
+    // pino serializers ensure consistent structured fields
+    serializers: {
+      req(req) {
+        return {
+          method: req.method,
+          url: req.url,
+          hostname: req.hostname,
+          remoteAddress: req.ip,
+        };
+      },
+    },
   },
+  // generate a unique requestId for each request; also stored as reqId by pino
+  genReqId: (req) => {
+    return (
+      (req.headers['x-request-id'] as string | undefined) ??
+      Math.random().toString(36).slice(2, 10)
+    );
+  },
+});
+
+// Add requestId as an explicit field alongside pino's native reqId
+app.addHook('onResponse', async (request, reply) => {
+  request.log.info(
+    {
+      requestId: request.id,
+      method: request.method,
+      url: request.url,
+      statusCode: reply.statusCode,
+      responseTime: Math.round(reply.elapsedTime),
+    },
+    'request completed',
+  );
 });
 
 // Register routers
