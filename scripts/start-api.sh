@@ -3,6 +3,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+echo "==> Installing dependencies"
+npm install
+
 # Construct DATABASE_URL from individual env vars if not already set
 if [ -z "${DATABASE_URL:-}" ]; then
   export DATABASE_URL="postgresql://${DB_USER:-retroboard}:${DB_PASSWORD:-retroboard}@${DB_HOST:-pg}:${DB_PORT:-5432}/${DB_NAME:-retroboard}"
