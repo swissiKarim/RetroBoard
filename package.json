@@ -7,9 +7,9 @@
     "web"
   ],
   "scripts": {
-    "build": "npm run build --workspace=api && npm run build --workspace=web",
-    "lint": "npm run lint --workspace=api && npm run lint --workspace=web",
-    "test": "npm run test --workspace=api && npm run test --workspace=web"
+    "build": "bash scripts/ci-build.sh",
+    "lint": "bash scripts/ci-lint.sh",
+    "test": "bash scripts/ci-test.sh"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^7.13.0",
