@@ -3,18 +3,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Install deps if not already present (verify step runs npm install first;
-# if dist already exists skip the heavy build step)
-if [ ! -f "api/dist/main.js" ]; then
-  echo "==> Installing dependencies"
-  npm install
-
-  echo "==> Building api"
-  npm run build --workspace=api
-else
-  echo "==> dist already built, skipping install+build"
-fi
-
 # Construct DATABASE_URL from individual env vars if not already set
 if [ -z "${DATABASE_URL:-}" ]; then
   export DATABASE_URL="postgresql://${DB_USER:-retroboard}:${DB_PASSWORD:-retroboard}@${DB_HOST:-pg}:${DB_PORT:-5432}/${DB_NAME:-retroboard}"

@@ -1,8 +1,7 @@
 schemaVersion: 4
 rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). Root npm
-  scripts delegate to bash ci scripts that run npm install then build/lint/test. api
-  service for auth/session/CSRF/rate-limit scenarios (US-03); pg sidecar for prisma
-  migrate deploy.
+  scripts delegate to bash ci scripts. api/dist/ is committed so the service starts
+  fast (just prisma migrate + node). pg sidecar for prisma migrate deploy.
 
   '
 components:
@@ -29,7 +28,6 @@ components:
   - node_modules/
   - api/node_modules/
   - web/node_modules/
-  - api/dist/
   - web/dist/
 definition_of_done:
 - npm run build passes (installs deps, prisma generate, tsc + vite build)
@@ -50,7 +48,7 @@ services:
   port: 3000
   health:
     http: /healthz
-    timeoutSec: 120
+    timeoutSec: 90
   env:
     DB_HOST: pg
     DB_NAME: retroboard
