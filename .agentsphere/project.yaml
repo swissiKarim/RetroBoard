@@ -34,13 +34,14 @@ definition_of_done:
 - npm run build passes (installs deps, prisma generate, tsc + vite build)
 - npm run lint passes (eslint zero errors for both packages)
 - npm test passes (vitest green for both packages)
-- POST /auth/register creates user with Argon2-hashed password; duplicate email returns
-  409
-- POST /auth/login sets httpOnly session cookie on success; returns 401 on wrong credentials
-- Login rate-limited to 5 attempts per minute per IP; 6th attempt returns 429
-- POST /auth/logout destroys session; protected endpoints return 401 without valid
-  session cookie
-- CSRF protection returns 403 for state-changing requests without CSRF token
+- POST /teams creates team; creator becomes owner (ownerId set); returns 201
+- GET /teams/:id returns 403 for non-members
+- POST /teams/:id/invites generates time-limited (24h) invite token; returns 201 with
+  token
+- GET /invites/:token/accept adds user to team and invalidates token; returns 200
+  with joined=true
+- DELETE /teams/:id returns 204 for owner; cascades all Retros/Cards/Groups/Votes/Actions
+- DELETE /teams/:id returns 403 for non-owner
 network:
   needs: []
 services:
