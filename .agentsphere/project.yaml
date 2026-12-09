@@ -1,6 +1,6 @@
 schemaVersion: 4
-rationale: Monorepo with api (Fastify/Node) and web (React/Vite); npm install must
-  run first to hoist workspace binaries; api service for SC-1 health check
+rationale: Monorepo with api (Fastify/Node) and web (React/Vite); single verify script
+  handles install+build+lint+test; api service for SC-1 health check
 components:
 - name: app
   path: .
@@ -11,9 +11,7 @@ components:
   - npm run build
   - npm run lint
   - npm test
-  - npm install && npm run build
-  - npm install && npm run lint
-  - npm install && npm test
+  - bash scripts/verify.sh
   verifySlots:
     build:
       command: npm run build
@@ -31,15 +29,13 @@ components:
   - api/dist/
   - web/dist/
 definition_of_done:
-- npm run build passes (tsc + vite build for both packages)
-- npm run lint passes (eslint zero errors for both packages)
-- npm test passes (vitest green for both packages)
+- bash scripts/verify.sh passes (install, build, lint, test all green)
 - GET /healthz on api returns HTTP 200 with JSON {status:'ok'}
 network:
   needs: []
 services:
 - name: api
-  start: bash -c "cd api && npm install && npm run build && node dist/main.js"
+  start: bash scripts/start-api.sh
   port: 3000
   health:
     http: /healthz
