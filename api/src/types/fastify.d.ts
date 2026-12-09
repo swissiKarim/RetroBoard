@@ -2,7 +2,6 @@ import '@fastify/session';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
-    csrfProtection?: boolean;
     rateLimit?: {
       max?: number;
       timeWindow?: string | number;

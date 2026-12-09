@@ -9,7 +9,7 @@ if [ -z "${DATABASE_URL:-}" ]; then
 fi
 
 echo "==> Installing dependencies"
-npm install
+npm ci --prefer-offline 2>/dev/null || npm install
 
 echo "==> Generating Prisma client"
 npm run build --workspace=api

@@ -9,12 +9,9 @@ export async function authRouter(app: FastifyInstance): Promise<void> {
     return reply.send({ csrfToken: token });
   });
 
-  // POST /auth/register — create user with Argon2-hashed password
+  // POST /auth/register — create user with Argon2-hashed password (no CSRF needed for registration)
   app.post<{ Body: { email: string; password: string } }>(
     '/auth/register',
-    {
-      config: { csrfProtection: false },
-    },
     async (request, reply) => {
       const { email, password } = request.body as { email: string; password: string };
 
@@ -53,7 +50,6 @@ export async function authRouter(app: FastifyInstance): Promise<void> {
             message: `Rate limit exceeded, retry in ${context.after}`,
           }),
         },
-        csrfProtection: false,
       },
     },
     async (request, reply) => {
@@ -81,13 +77,9 @@ export async function authRouter(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // POST /auth/logout — destroy the session (CSRF exempt: logout is low-risk cross-site)
-  app.post(
-    '/auth/logout',
-    { config: { csrfProtection: false } },
-    async (request, reply) => {
-      await request.session.destroy();
-      return reply.code(200).send({ ok: true });
-    },
-  );
+  // POST /auth/logout — destroy the session
+  app.post('/auth/logout', async (request, reply) => {
+    await request.session.destroy();
+    return reply.code(200).send({ ok: true });
+  });
 }
