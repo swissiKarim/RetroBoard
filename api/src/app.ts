@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { healthRouter } from './routers/index.js';
+import { healthRouter, teamsRouter } from './routers/index.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -7,6 +7,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(healthRouter);
+  await app.register(teamsRouter);
 
   return app;
 }
