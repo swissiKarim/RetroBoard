@@ -1,5 +1,5 @@
 node_modules/
-web/dist/
+dist/
 coverage/
 *.tsbuildinfo
 junit.xml

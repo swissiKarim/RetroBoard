@@ -3,12 +3,20 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-echo "==> Installing dependencies"
-npm install
-
 # Construct DATABASE_URL from individual env vars if not already set
 if [ -z "${DATABASE_URL:-}" ]; then
   export DATABASE_URL="postgresql://${DB_USER:-retroboard}:${DB_PASSWORD:-retroboard}@${DB_HOST:-pg}:${DB_PORT:-5432}/${DB_NAME:-retroboard}"
+fi
+
+# Install deps and build only if not already done by the verify step
+if [ ! -f "api/dist/main.js" ]; then
+  echo "==> Installing dependencies"
+  npm install
+
+  echo "==> Building api"
+  npm run build --workspace=api
+else
+  echo "==> dist already built by verify step, skipping install+build"
 fi
 
 echo "==> Waiting for PostgreSQL and running Prisma migrations"
