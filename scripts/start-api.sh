@@ -14,9 +14,20 @@ if [ -z "${DATABASE_URL:-}" ]; then
   export DATABASE_URL="postgresql://${DB_USER:-retroboard}:${DB_PASSWORD:-retroboard}@${DB_HOST:-pg}:${DB_PORT:-5432}/${DB_NAME:-retroboard}"
 fi
 
+echo "==> DATABASE_URL set to: ${DATABASE_URL//:*@/:***@}"
+
 echo "==> Running Prisma migrations"
 cd api
-npx prisma migrate deploy
+# Retry migrate deploy up to 5 times in case DB is still initialising
+for i in 1 2 3 4 5; do
+  if npx prisma migrate deploy; then
+    echo "==> Migrations succeeded"
+    break
+  else
+    echo "==> Migration attempt $i failed, retrying in 3s..."
+    sleep 3
+  fi
+done
 cd ..
 
 echo "==> Starting api"
