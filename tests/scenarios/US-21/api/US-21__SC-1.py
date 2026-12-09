@@ -4,7 +4,7 @@ import json
 import os
 import urllib.request
 
-base_url = os.environ["ASB_API_BASE"].rstrip("/")
+base_url = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "")).rstrip("/")
 
 req = urllib.request.Request(f"{base_url}/healthz")
 with urllib.request.urlopen(req) as resp:

@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import http.cookiejar
 
-base_url = os.environ["ASB_API_BASE"].rstrip("/")
+base_url = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "")).rstrip("/")
 
 # Use a cookie jar to persist the session cookie across requests
 jar = http.cookiejar.CookieJar()
