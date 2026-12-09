@@ -8,18 +8,13 @@ if (!process.env['DATABASE_URL']) {
   process.env['DATABASE_URL'] = `postgresql://${user}:${pass}@${host}:${port}/${name}`;
 }
 
-import Fastify from 'fastify';
-import { healthRouter, teamsRouter } from './routers/index.js';
+import { buildApp } from './app.js';
 
-const app = Fastify({
+const app = await buildApp({
   logger: {
     level: process.env['LOG_LEVEL'] ?? 'info',
   },
 });
-
-// Register routers
-await app.register(healthRouter);
-await app.register(teamsRouter);
 
 const port = parseInt(process.env['PORT'] ?? '3000', 10);
 const host = process.env['HOST'] ?? '0.0.0.0';
