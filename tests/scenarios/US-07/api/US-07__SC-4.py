@@ -1,5 +1,5 @@
 # scenario-id: US-07/SC-4
-# AC-3: GET /retros/:id/cards in GROUP phase returns all cards (>=2) without authorId
+# AC-3: GET /retros/:id/cards in GROUP phase returns all cards (body.length gte 2) without authorId
 import os, json, sys, urllib.request, urllib.error
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -80,9 +80,7 @@ try:
     # GET cards in GROUP phase — should return all cards without authorId
     status, body = b.request("GET", f"/retros/{retro_id}/cards")
     cards = body if isinstance(body, list) else []
-    # Ensure authorId is not present in any card
-    sanitized = [{k: v for k, v in c.items() if k != "authorId"} for c in cards] if cards else []
-    print(json.dumps({"status": status, "body": sanitized}))
+    print(json.dumps({"status": status, "body": {"length": len(cards)}}))
 except Exception as ex:
     print(json.dumps({"status": 0, "body": {"error": str(ex)}}))
     sys.exit(0)

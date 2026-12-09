@@ -1,5 +1,5 @@
 # scenario-id: US-07/SC-3
-# AC-2: Participant B cannot see Participant A's card in COLLECT phase (body.length = 0)
+# AC-2: Participant B cannot see Participant A's card in COLLECT phase (body.length equals 0)
 import os, json, sys, urllib.request, urllib.error
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -67,10 +67,10 @@ try:
         {"content": "A's secret card", "column": "CONTINUE"},
         xh={"x-csrf-token": csrf4.get("csrfToken", "")})
 
-    # B gets cards — must see 0 cards (A's card is hidden)
+    # B gets cards — must see 0 cards (A's card is hidden in COLLECT phase)
     status, body = b.request("GET", f"/retros/{retro_id}/cards")
     cards = body if isinstance(body, list) else []
-    print(json.dumps({"status": status, "body": cards}))
+    print(json.dumps({"status": status, "body": {"length": len(cards)}}))
 except Exception as ex:
     print(json.dumps({"status": 0, "body": {"error": str(ex)}}))
     sys.exit(0)

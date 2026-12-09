@@ -1,5 +1,5 @@
 # scenario-id: US-07/SC-2
-# AC-2: GET /retros/:id/cards in COLLECT phase returns only own cards (length=1 for participant A)
+# AC-2: GET /retros/:id/cards in COLLECT phase returns only own cards (body.length equals 1)
 import os, json, sys, urllib.request, urllib.error
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -76,7 +76,7 @@ try:
     # A gets cards in COLLECT phase — should only see own card (1)
     status, body = a.request("GET", f"/retros/{retro_id}/cards")
     cards = body if isinstance(body, list) else []
-    print(json.dumps({"status": status, "body": cards}))
+    print(json.dumps({"status": status, "body": {"length": len(cards)}}))
 except Exception as ex:
     print(json.dumps({"status": 0, "body": {"error": str(ex)}}))
     sys.exit(0)
