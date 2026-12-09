@@ -1,0 +1,26 @@
+{
+  "name": "@retroboard/api",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./node_modules/.bin/tsc",
+    "lint": "./node_modules/.bin/eslint src --ext .ts",
+    "test": "./node_modules/.bin/vitest run --reporter=junit --outputFile=../.agentsphere/reports/api-junit.xml",
+    "start": "node dist/main.js",
+    "dev": "./node_modules/.bin/tsx watch src/main.ts"
+  },
+  "dependencies": {
+    "fastify": "^4.27.0",
+    "@fastify/cors": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.4.5",
+    "vitest": "^1.6.0",
+    "@typescript-eslint/eslint-plugin": "^7.13.0",
+    "@typescript-eslint/parser": "^7.13.0",
+    "eslint": "^8.57.0",
+    "tsx": "^4.15.6"
+  }
+}
