@@ -1,6 +1,6 @@
 schemaVersion: 4
-rationale: Monorepo with api (Fastify/Node) and web (React/Vite); api service for
-  SC-1 health check; cli scenarios for tsc/lint and vitest
+rationale: Monorepo with api (Fastify/Node) and web (React/Vite); npm install must
+  run first to hoist workspace binaries; api service for SC-1 health check
 components:
 - name: app
   path: .
@@ -11,7 +11,9 @@ components:
   - npm run build
   - npm run lint
   - npm test
-  - npm install
+  - npm install && npm run build
+  - npm install && npm run lint
+  - npm install && npm test
   verifySlots:
     build:
       command: npm run build
