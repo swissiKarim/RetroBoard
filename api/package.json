@@ -13,18 +13,24 @@
     "prisma:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
-    "fastify": "^4.27.0",
+    "@fastify/cookie": "^9.4.0",
     "@fastify/cors": "^9.0.1",
-    "@prisma/client": "^5.15.0"
+    "@fastify/csrf-protection": "^6.4.1",
+    "@fastify/rate-limit": "^9.1.0",
+    "@fastify/session": "^10.9.0",
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/client": "^5.15.0",
+    "fastify": "^4.27.0",
+    "fastify-plugin": "^6.0.1"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
-    "typescript": "^5.4.5",
-    "vitest": "^1.6.0",
     "@typescript-eslint/eslint-plugin": "^7.13.0",
     "@typescript-eslint/parser": "^7.13.0",
     "eslint": "^8.57.0",
+    "prisma": "^5.15.0",
     "tsx": "^4.15.6",
-    "prisma": "^5.15.0"
+    "typescript": "^5.4.5",
+    "vitest": "^1.6.0"
   }
 }
