@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc && vite build",
-    "lint": "eslint src --ext .ts,.tsx",
-    "test": "vitest run --reporter=junit --outputFile=../.agentsphere/reports/web-junit.xml",
-    "dev": "vite",
-    "preview": "vite preview --port 5173 --host 0.0.0.0"
+    "build": "npx --no-install tsc && npx --no-install vite build",
+    "lint": "npx --no-install eslint src --ext .ts,.tsx",
+    "test": "npx --no-install vitest run --reporter=junit --outputFile=../.agentsphere/reports/web-junit.xml",
+    "dev": "npx --no-install vite",
+    "preview": "npx --no-install vite preview --port 5173 --host 0.0.0.0"
   },
   "dependencies": {
     "react": "^18.3.1",
