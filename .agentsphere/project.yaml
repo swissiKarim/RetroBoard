@@ -2,7 +2,8 @@ schemaVersion: 4
 rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). Root npm
   scripts delegate to bash ci scripts that run npm install then build/lint/test. api
   service for SC-2/SC-3 health API tests; pg sidecar for DB connectivity. SC-1/SC-4
-  are CLI scenarios that spawn the api subprocess to verify JSON log output.
+  are CLI scenarios that spawn the api subprocess to verify JSON log output. /livez
+  is a liveness probe (always 200); /healthz checks DB and may return 503.
 
   '
 components:
@@ -49,7 +50,7 @@ services:
   start: bash scripts/start-api.sh
   port: 3000
   health:
-    http: /healthz
+    http: /livez
     timeoutSec: 60
   env:
     DB_HOST: pg
