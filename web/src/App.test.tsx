@@ -1,16 +1,38 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { App } from './App.js';
+import { MemoryRouter } from 'react-router-dom';
+import { LoginPage } from './pages/LoginPage.js';
+import { RegisterPage } from './pages/RegisterPage.js';
 
-describe('App', () => {
-  it('renders the RetroBoard heading', () => {
-    render(<App />);
-    expect(screen.getByTestId('app-title')).toBeInTheDocument();
-    expect(screen.getByTestId('app-title')).toHaveTextContent('RetroBoard');
+describe('App routing pages', () => {
+  it('LoginPage renders the RetroBoard heading', () => {
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Sign in to RetroBoard')).toBeInTheDocument();
   });
 
-  it('renders the subtitle', () => {
-    render(<App />);
-    expect(screen.getByText('Sprint retrospectives made simple.')).toBeInTheDocument();
+  it('LoginPage has login-email, login-password, login-submit testids', () => {
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('login-email')).toBeInTheDocument();
+    expect(screen.getByTestId('login-password')).toBeInTheDocument();
+    expect(screen.getByTestId('login-submit')).toBeInTheDocument();
+  });
+
+  it('RegisterPage has register-email, register-password, register-submit testids', () => {
+    render(
+      <MemoryRouter>
+        <RegisterPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('register-email')).toBeInTheDocument();
+    expect(screen.getByTestId('register-password')).toBeInTheDocument();
+    expect(screen.getByTestId('register-submit')).toBeInTheDocument();
   });
 });
