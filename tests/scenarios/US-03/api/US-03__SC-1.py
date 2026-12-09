@@ -1,7 +1,7 @@
 # scenario-id: US-03/SC-1
 import os, json, urllib.request, urllib.error
 
-base = os.environ["ASB_API_BASE"].rstrip("/")
+base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
 
 req = urllib.request.Request(
     f"{base}/auth/register",
