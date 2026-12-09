@@ -5,8 +5,9 @@ import os, json, sys, urllib.request, urllib.error
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
 
 class S:
-    def __init__(self):
+    def __init__(self, ip="10.0.1.1"):
         self._cookies = {}
+        self._ip = ip
     def _update(self, all_sc):
         for sc in (all_sc or []):
             part = sc.split(";")[0].strip()
@@ -17,7 +18,7 @@ class S:
         return "; ".join(f"{k}={v}" for k, v in self._cookies.items())
     def request(self, method, path, payload=None, xh=None):
         data = json.dumps(payload).encode() if payload is not None else None
-        h = {}
+        h = {"X-Forwarded-For": self._ip}
         if data is not None: h["Content-Type"] = "application/json"
         ch = self._ch()
         if ch: h["Cookie"] = ch
@@ -36,14 +37,12 @@ class S:
             return e.code, body
 
 try:
-    s = S()
+    s = S(ip="10.0.3.1")
     s.request("POST", "/auth/register", {"email": "sc3-owner@retroboard-test.invalid", "password": "Test1234!"})
     s.request("POST", "/auth/login",    {"email": "sc3-owner@retroboard-test.invalid", "password": "Test1234!"})
-
     _, csrf1 = s.request("GET", "/auth/csrf-token")
     _, team = s.request("POST", "/teams", {"name": "SC3 Team"}, xh={"x-csrf-token": csrf1.get("csrfToken", "")})
     team_id = team.get("id", "nonexistent")
-
     _, csrf2 = s.request("GET", "/auth/csrf-token")
     status, body = s.request("POST", f"/teams/{team_id}/invites", {}, xh={"x-csrf-token": csrf2.get("csrfToken", "")})
     print(json.dumps({"status": status, "body": body}))

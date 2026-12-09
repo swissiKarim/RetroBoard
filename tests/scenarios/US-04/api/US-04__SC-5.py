@@ -5,61 +5,46 @@ import os, json, sys, urllib.request, urllib.error
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
 
 class S:
-    """Stateful HTTP session that tracks cookies across requests."""
-    def __init__(self):
-        self._cookies = {}  # name -> value
-
-    def _update_cookies(self, all_sc):
+    def __init__(self, ip="10.0.1.1"):
+        self._cookies = {}
+        self._ip = ip
+    def _update(self, all_sc):
         for sc in (all_sc or []):
             part = sc.split(";")[0].strip()
             if "=" in part:
-                name, val = part.split("=", 1)
-                self._cookies[name.strip()] = val.strip()
-
-    def _cookie_header(self):
+                n, v = part.split("=", 1)
+                self._cookies[n.strip()] = v.strip()
+    def _ch(self):
         return "; ".join(f"{k}={v}" for k, v in self._cookies.items())
-
-    def request(self, method, path, payload=None, extra_headers=None):
+    def request(self, method, path, payload=None, xh=None):
         data = json.dumps(payload).encode() if payload is not None else None
-        headers = {}
-        if data is not None:
-            headers["Content-Type"] = "application/json"
-        cookie_str = self._cookie_header()
-        if cookie_str:
-            headers["Cookie"] = cookie_str
-        if extra_headers:
-            headers.update(extra_headers)
-        r = urllib.request.Request(f"{base}{path}", data=data, headers=headers, method=method)
+        h = {"X-Forwarded-For": self._ip}
+        if data is not None: h["Content-Type"] = "application/json"
+        ch = self._ch()
+        if ch: h["Cookie"] = ch
+        if xh: h.update(xh)
+        r = urllib.request.Request(f"{base}{path}", data=data, headers=h, method=method)
         try:
             with urllib.request.urlopen(r) as resp:
                 raw = resp.read()
-                body = json.loads(raw) if raw else {}
-                self._update_cookies(resp.headers.get_all("Set-Cookie") or [])
-                return resp.status, body
+                self._update(resp.headers.get_all("Set-Cookie") or [])
+                return resp.status, json.loads(raw) if raw else {}
         except urllib.error.HTTPError as e:
             raw = e.read()
-            try:
-                body = json.loads(raw) if raw else {}
-            except Exception:
-                body = {}
-            self._update_cookies(e.headers.get_all("Set-Cookie") or [])
+            self._update(e.headers.get_all("Set-Cookie") or [])
+            try: body = json.loads(raw) if raw else {}
+            except: body = {}
             return e.code, body
 
 try:
-    s = S()
+    s = S(ip="10.0.5.1")
     s.request("POST", "/auth/register", {"email": "sc5-owner@retroboard-test.invalid", "password": "Test1234!"})
-    s.request("POST", "/auth/login", {"email": "sc5-owner@retroboard-test.invalid", "password": "Test1234!"})
-
-    # Create team
-    _, csrf_body = s.request("GET", "/auth/csrf-token")
-    csrf_token = csrf_body.get("csrfToken", "")
-    _, team = s.request("POST", "/teams", {"name": "SC5 Team"}, extra_headers={"x-csrf-token": csrf_token})
+    s.request("POST", "/auth/login",    {"email": "sc5-owner@retroboard-test.invalid", "password": "Test1234!"})
+    _, csrf1 = s.request("GET", "/auth/csrf-token")
+    _, team = s.request("POST", "/teams", {"name": "SC5 Team"}, xh={"x-csrf-token": csrf1.get("csrfToken", "")})
     team_id = team.get("id", "nonexistent")
-
-    # Delete team — fresh CSRF
-    _, csrf_body2 = s.request("GET", "/auth/csrf-token")
-    csrf_token2 = csrf_body2.get("csrfToken", "")
-    status, body = s.request("DELETE", f"/teams/{team_id}", None, extra_headers={"x-csrf-token": csrf_token2})
+    _, csrf2 = s.request("GET", "/auth/csrf-token")
+    status, body = s.request("DELETE", f"/teams/{team_id}", None, xh={"x-csrf-token": csrf2.get("csrfToken", "")})
     print(json.dumps({"status": status, "body": body}))
 except Exception as ex:
     print(json.dumps({"status": 0, "body": {"error": str(ex)}}))
