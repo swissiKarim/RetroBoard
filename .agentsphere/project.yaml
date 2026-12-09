@@ -11,6 +11,7 @@ components:
   - npm run build
   - npm run lint
   - npm test
+  - npm install
   verifySlots:
     build:
       command: npm run build
@@ -36,10 +37,10 @@ network:
   needs: []
 services:
 - name: api
-  start: bash -c "cd api && node dist/main.js"
+  start: bash -c "cd api && npm install && npm run build && node dist/main.js"
   port: 3000
   health:
     http: /healthz
-    timeoutSec: 30
+    timeoutSec: 60
   preview:
     path: /healthz
