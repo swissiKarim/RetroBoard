@@ -1,7 +1,7 @@
 schemaVersion: 4
-rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). Root npm
-  scripts delegate to bash ci scripts that run npm install then build/lint/test. api
-  service for SC-3 cascade-delete API test; pg sidecar for SC-2 migrate deploy.
+rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-api.sh
+  runs npm install + build + prisma migrate (with retry). api/dist built fresh each
+  deploy. seed-api.sh verifies register endpoint works after health.
 
   '
 components:
@@ -34,10 +34,13 @@ definition_of_done:
 - npm run build passes (installs deps, prisma generate, tsc + vite build)
 - npm run lint passes (eslint zero errors for both packages)
 - npm test passes (vitest green for both packages)
-- GET /healthz on api returns HTTP 200 with JSON {status:'ok'}
-- Prisma schema defines all required models and enums
-- prisma migrate deploy succeeds on clean PostgreSQL
-- Cascade delete removes all dependent rows when a Team is deleted
+- POST /auth/register creates user with Argon2-hashed password; duplicate email returns
+  409
+- POST /auth/login sets httpOnly session cookie on success; returns 401 on wrong credentials
+- Login rate-limited to 5 attempts per minute per IP; 6th attempt returns 429
+- POST /auth/logout destroys session; protected endpoints return 401 without valid
+  session cookie
+- CSRF protection returns 403 for state-changing requests without CSRF token
 network:
   needs: []
 services:
@@ -46,13 +49,14 @@ services:
   port: 3000
   health:
     http: /healthz
-    timeoutSec: 60
+    timeoutSec: 240
   env:
     DB_HOST: pg
     DB_NAME: retroboard
     DB_PASSWORD: retroboard
     DB_PORT: '5432'
     DB_USER: retroboard
+  seed: bash scripts/seed-api.sh
   preview:
     path: /healthz
 - name: pg
