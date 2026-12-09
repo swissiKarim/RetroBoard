@@ -5,6 +5,7 @@ import { protectedRouter } from './routers/protected.js';
 import { usersRouter } from './routers/users.js';
 import { adminRouter } from './routers/admin.js';
 import { internalRouter } from './routers/internal.js';
+import { retrosRouter } from './routers/retros.js';
 import { sessionPlugin } from './plugins/session.js';
 import { csrfPlugin } from './plugins/csrf.js';
 import fastifyRateLimit from '@fastify/rate-limit';
@@ -54,6 +55,7 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
   await app.register(usersRouter);
   await app.register(adminRouter);
   await app.register(internalRouter);
+  await app.register(retrosRouter);
 
   return app;
 }

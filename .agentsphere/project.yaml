@@ -55,6 +55,11 @@ definition_of_done:
 - PATCH /admin/users/:id returns 403 for non-admin; 200 with locked=true|false for
   ADMIN
 - Locked user session cookie is rejected with 401 on /protected
+- POST /retros creates retro with COLLECT phase; only team members may create; returns
+  201
+- POST /retros/:id/phase advances phase strictly forward; returns 422 on backward/invalid;
+  403 for non-facilitator
+- GET /retros/:id returns current phase and template columns
 network:
   needs: []
 services:
