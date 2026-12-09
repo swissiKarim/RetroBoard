@@ -47,6 +47,7 @@ model User {
   updatedAt    DateTime     @updatedAt
 
   teamMemberships TeamMember[]
+  ownedTeams      Team[]       @relation("OwnedTeams")
   retros          Retro[]      @relation("FacilitatorRetros")
   cards           Card[]
   votes           Vote[]
@@ -59,8 +60,23 @@ model Team {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  ownerId String
+  owner   User   @relation("OwnedTeams", fields: [ownerId], references: [id])
+
   members TeamMember[]
   retros  Retro[]
+  invites Invite[]
+}
+
+model Invite {
+  id        String   @id @default(cuid())
+  token     String   @unique @default(cuid())
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  teamId String
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
 }
 
 model TeamMember {

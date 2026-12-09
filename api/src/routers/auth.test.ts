@@ -41,6 +41,14 @@ vi.mock('../db.js', () => {
         create: vi.fn(),
         delete: vi.fn(),
       },
+      teamMember: {
+        upsert: vi.fn(),
+      },
+      invite: {
+        findUnique: vi.fn(() => Promise.resolve(null)),
+        create: vi.fn(),
+        update: vi.fn(),
+      },
     },
   };
 });
