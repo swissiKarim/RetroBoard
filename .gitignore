@@ -6,6 +6,7 @@ junit.xml
 .agentsphere/reports/
 .env
 .env.*
+!.env.example
 *.log
 .DS_Store
 *.db
