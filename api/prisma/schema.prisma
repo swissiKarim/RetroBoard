@@ -43,6 +43,7 @@ model User {
   email        String       @unique
   passwordHash String
   role         Role         @default(PARTICIPANT)
+  locked       Boolean      @default(false)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
