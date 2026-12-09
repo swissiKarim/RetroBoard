@@ -1,5 +1,5 @@
 # scenario-id: US-03/SC-1
-import os, json, urllib.request, urllib.error
+import os, json, sys, urllib.request, urllib.error
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
 
@@ -15,6 +15,13 @@ try:
         body = json.loads(resp.read())
 except urllib.error.HTTPError as e:
     status = e.code
-    body = json.loads(e.read())
+    try:
+        body = json.loads(e.read())
+    except Exception:
+        body = {}
+except Exception as ex:
+    print(f"EXCEPTION: {ex}", file=sys.stderr)
+    print(json.dumps({"status": 0, "body": {"error": str(ex)}}))
+    sys.exit(0)
 
 print(json.dumps({"status": status, "body": body}))
