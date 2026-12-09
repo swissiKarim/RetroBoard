@@ -1,6 +1,21 @@
 version: "3.9"
 
 services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: retroboard
+      POSTGRES_PASSWORD: retroboard
+      POSTGRES_DB: retroboard
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U retroboard"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     build:
       context: ./api
@@ -10,6 +25,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      DATABASE_URL: "postgresql://retroboard:retroboard@db:5432/retroboard"
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/healthz"]
       interval: 10s

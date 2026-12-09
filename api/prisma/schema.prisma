@@ -1,0 +1,159 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  FACILITATOR
+  PARTICIPANT
+  ADMIN
+}
+
+enum RetroPhase {
+  COLLECT
+  GROUP
+  VOTE
+  ACTIONS
+  DONE
+}
+
+enum RetroTemplate {
+  START_STOP_CONTINUE
+  MAD_SAD_GLAD
+  FOUR_LS
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  passwordHash String
+  role         Role         @default(PARTICIPANT)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  teamMemberships TeamMember[]
+  retros          Retro[]      @relation("FacilitatorRetros")
+  cards           Card[]
+  votes           Vote[]
+  actions         Action[]
+}
+
+model Team {
+  id        String       @id @default(cuid())
+  name      String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  members TeamMember[]
+  retros  Retro[]
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  role     Role     @default(PARTICIPANT)
+  joinedAt DateTime @default(now())
+
+  teamId String
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+}
+
+model Retro {
+  id        String        @id @default(cuid())
+  title     String
+  template  RetroTemplate
+  phase     RetroPhase    @default(COLLECT)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  teamId String
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  facilitatorId String
+  facilitator   User   @relation("FacilitatorRetros", fields: [facilitatorId], references: [id])
+
+  cards   Card[]
+  groups  Group[]
+  votes   Vote[]
+  actions Action[]
+}
+
+model Card {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  retroId String
+  retro   Retro  @relation(fields: [retroId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id])
+
+  groupId String?
+  group   Group?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
+}
+
+model Group {
+  id        String   @id @default(cuid())
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  retroId String
+  retro   Retro  @relation(fields: [retroId], references: [id], onDelete: Cascade)
+
+  cards Card[]
+  votes Vote[]
+}
+
+model Vote {
+  id        String   @id @default(cuid())
+  count     Int      @default(1)
+  createdAt DateTime @default(now())
+
+  retroId String
+  retro   Retro  @relation(fields: [retroId], references: [id], onDelete: Cascade)
+
+  groupId String
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([retroId, groupId, userId])
+}
+
+model Action {
+  id        String   @id @default(cuid())
+  title     String
+  dueDate   DateTime?
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  retroId String
+  retro   Retro  @relation(fields: [retroId], references: [id], onDelete: Cascade)
+
+  assigneeId String?
+  assignee   User?   @relation(fields: [assigneeId], references: [id])
+}
