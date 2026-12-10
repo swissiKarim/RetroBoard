@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { LoginPage } from './pages/LoginPage.js';
 import { RegisterPage } from './pages/RegisterPage.js';
+import { DashboardPage } from './pages/DashboardPage.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
@@ -49,15 +50,7 @@ export function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<LoginRoute />} />
         <Route path="/register" element={<RegisterRoute />} />
-        <Route
-          path="/dashboard"
-          element={
-            <main>
-              <h1 data-testid="app-title">RetroBoard</h1>
-              <p>Sprint retrospectives made simple.</p>
-            </main>
-          }
-        />
+        <Route path="/dashboard" element={<DashboardPage />} />
       </Routes>
     </BrowserRouter>
   );
