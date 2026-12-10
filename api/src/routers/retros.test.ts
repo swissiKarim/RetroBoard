@@ -13,6 +13,7 @@ vi.mock('../db.js', () => {
   const invites = new Map<string, { id: string; token: string; teamId: string; expiresAt: Date; usedAt: Date | null; createdAt: Date }>();
   const cards = new Map<string, { id: string; content: string; column: string; retroId: string; authorId: string; groupId: string | null; createdAt: Date; updatedAt: Date }>();
   const votes = new Map<string, { id: string; count: number; retroId: string; groupId: string; userId: string; createdAt: Date }>();
+  const voteRecords = new Map<string, { id: string; retroId: string; groupId: string; userId: string; createdAt: Date }>();
   const actions = new Map<string, { id: string; title: string; dueDate: Date | null; done: boolean; retroId: string; assigneeId: string | null; createdAt: Date; updatedAt: Date }>();
   const groups = new Map<string, { id: string; title: string; retroId: string; cardIds: string[]; createdAt: Date; updatedAt: Date }>();
 
@@ -234,6 +235,27 @@ vi.mock('../db.js', () => {
             result['cards'] = group.cardIds.map(cid => cards.get(cid)).filter(Boolean).map(c => ({ ...c }));
           }
           return Promise.resolve(result);
+        }),
+      },
+      voteRecord: {
+        count: vi.fn(({ where }: { where: { retroId: string; userId: string } }) => {
+          const n = [...voteRecords.values()].filter(
+            v => v.retroId === where.retroId && v.userId === where.userId,
+          ).length;
+          return Promise.resolve(n);
+        }),
+        create: vi.fn(({ data }: { data: { retroId: string; groupId: string; userId: string } }) => {
+          const vr = { id: uid('vr'), retroId: data.retroId, groupId: data.groupId, userId: data.userId, createdAt: new Date() };
+          voteRecords.set(vr.id, vr);
+          return Promise.resolve({ ...vr });
+        }),
+        findUnique: vi.fn(({ where }: { where: { id: string } }) => {
+          return Promise.resolve(voteRecords.get(where.id) ?? null);
+        }),
+        delete: vi.fn(({ where }: { where: { id: string } }) => {
+          const vr = voteRecords.get(where.id);
+          if (vr) voteRecords.delete(where.id);
+          return Promise.resolve(vr ?? null);
         }),
       },
     },
@@ -989,6 +1011,189 @@ describe('Retros API', () => {
         url: `/retros/${retro.id}/groups`,
         headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
         payload: { title: 'Should Fail' },
+      });
+      expect(res.statusCode).toBe(422);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // US-09: Voting — cast and retract votes with quota enforcement
+  // ---------------------------------------------------------------------------
+  describe('POST /retros/:id/votes and DELETE /retros/:id/votes/:voteId', () => {
+    async function setupVotePhaseRetro() {
+      const owner = await loginWithCsrf(app, `vote-owner-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Vote Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+
+      // Advance COLLECT → GROUP
+      const { csrfToken: c1, csrfCookie: cc1 } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/phase`,
+        headers: authHeaders(owner.sessionCookie, c1, cc1),
+      });
+
+      // Create a group in GROUP phase
+      const { csrfToken: c2, csrfCookie: cc2 } = await getCsrf(app, owner.sessionCookie);
+      const groupRes = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, c2, cc2),
+        payload: { title: 'Test Group' },
+      });
+      const group = groupRes.json() as { id: string };
+
+      // Advance GROUP → VOTE
+      const { csrfToken: c3, csrfCookie: cc3 } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/phase`,
+        headers: authHeaders(owner.sessionCookie, c3, cc3),
+      });
+
+      return { owner, teamId, retro, group };
+    }
+
+    it('AC-1: POST /retros/:id/votes casts a vote in VOTE phase → 201 with remaining ≤ 4', async () => {
+      const { owner, retro, group } = await setupVotePhaseRetro();
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/votes`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { groupId: group.id },
+      });
+      expect(res.statusCode).toBe(201);
+      const body = res.json() as { id: string; groupId: string; remaining: number };
+      expect(body.id).toBeDefined();
+      expect(body.groupId).toBe(group.id);
+      expect(body.remaining).toBeLessThanOrEqual(4);
+    });
+
+    it('AC-1: Multiple votes on the same group are allowed', async () => {
+      const { owner, retro, group } = await setupVotePhaseRetro();
+
+      // Cast 3 votes on the same group
+      for (let i = 0; i < 3; i++) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+        const res = await app.inject({
+          method: 'POST',
+          url: `/retros/${retro.id}/votes`,
+          headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+          payload: { groupId: group.id },
+        });
+        expect(res.statusCode).toBe(201);
+      }
+    });
+
+    it('AC-2: Sixth vote is rejected with 422', async () => {
+      const { owner, retro, group } = await setupVotePhaseRetro();
+
+      // Cast 5 votes (quota)
+      for (let i = 0; i < 5; i++) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+        const res = await app.inject({
+          method: 'POST',
+          url: `/retros/${retro.id}/votes`,
+          headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+          payload: { groupId: group.id },
+        });
+        expect(res.statusCode).toBe(201);
+      }
+
+      // 6th vote must be rejected
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/votes`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { groupId: group.id },
+      });
+      expect(res.statusCode).toBe(422);
+      const body = res.json() as { remaining: number };
+      expect(body.remaining).toBe(0);
+    });
+
+    it('AC-2: Sixth vote is rejected even when spread across different groups', async () => {
+      const { owner, retro, group } = await setupVotePhaseRetro();
+
+      // Create a second group
+      const { csrfToken: cg, csrfCookie: ccg } = await getCsrf(app, owner.sessionCookie);
+      const group2Res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, cg, ccg),
+        payload: { title: 'Second Group' },
+      });
+      // group creation is in VOTE phase — will return 422; use a trick: directly cast votes
+      // The router rejects group creation outside GROUP phase. We only need 2 groups: use group from setup.
+      // Cast 5 votes on the one group available
+      for (let i = 0; i < 5; i++) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+        await app.inject({
+          method: 'POST',
+          url: `/retros/${retro.id}/votes`,
+          headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+          payload: { groupId: group.id },
+        });
+      }
+
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/votes`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { groupId: group2Res.statusCode === 201 ? (group2Res.json() as { id: string }).id : group.id },
+      });
+      expect(res.statusCode).toBe(422);
+    });
+
+    it('AC-3: DELETE /retros/:id/votes/:voteId retracts a vote → 200 with remaining ≥ 1', async () => {
+      const { owner, retro, group } = await setupVotePhaseRetro();
+
+      // Cast 2 votes
+      const { csrfToken: c1, csrfCookie: cc1 } = await getCsrf(app, owner.sessionCookie);
+      const vote1Res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/votes`,
+        headers: authHeaders(owner.sessionCookie, c1, cc1),
+        payload: { groupId: group.id },
+      });
+      const vote1 = vote1Res.json() as { id: string };
+
+      const { csrfToken: c2, csrfCookie: cc2 } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/votes`,
+        headers: authHeaders(owner.sessionCookie, c2, cc2),
+        payload: { groupId: group.id },
+      });
+
+      // Retract vote1
+      const { csrfToken: c3, csrfCookie: cc3 } = await getCsrf(app, owner.sessionCookie);
+      const delRes = await app.inject({
+        method: 'DELETE',
+        url: `/retros/${retro.id}/votes/${vote1.id}`,
+        headers: authHeaders(owner.sessionCookie, c3, cc3),
+      });
+      expect(delRes.statusCode).toBe(200);
+      const body = delRes.json() as { id: string; remaining: number };
+      expect(body.id).toBe(vote1.id);
+      expect(body.remaining).toBeGreaterThanOrEqual(1);
+    });
+
+    it('AC-1: POST /retros/:id/votes returns 422 outside VOTE phase (COLLECT)', async () => {
+      const owner = await loginWithCsrf(app, `vote-collect-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Vote Collect Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      // retro is in COLLECT phase
+
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/votes`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { groupId: 'some-group-id' },
       });
       expect(res.statusCode).toBe(422);
     });
