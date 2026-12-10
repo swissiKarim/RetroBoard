@@ -190,6 +190,107 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
   });
 
   // ---------------------------------------------------------------------------
+  // POST /retros/:id/groups — create a group; GROUP phase only
+  // ---------------------------------------------------------------------------
+  app.post<{ Params: { id: string }; Body: { title: string } }>(
+    '/retros/:id/groups',
+    { onRequest: csrf },
+    async (request, reply) => {
+      const userId = getSessionUserId(request);
+      if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+      const { id } = request.params;
+      const { title } = request.body as { title: string };
+
+      if (!title) return reply.code(400).send({ error: 'title is required' });
+
+      const retro = await prisma.retro.findUnique({ where: { id } });
+      if (!retro) return reply.code(404).send({ error: 'Retro not found' });
+
+      const membership = await prisma.teamMember.findUnique({
+        where: { teamId_userId: { teamId: retro.teamId, userId } },
+      });
+      if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+      if (retro.phase !== 'GROUP') {
+        return reply.code(422).send({ error: 'Group operations are only available in GROUP phase' });
+      }
+
+      const group = await prisma.group.create({
+        data: { title, retroId: id },
+      });
+
+      return reply.code(201).send(group);
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // PATCH /groups/:id — assign cards to a group; GROUP phase only
+  // Optimistic locking: body must include updatedAt matching stored value
+  // Conflict resolution strategy: Last-Write-Wins with optimistic locking (409 on mismatch)
+  // ---------------------------------------------------------------------------
+  app.patch<{ Params: { id: string }; Body: { cardIds?: string[]; updatedAt: string } }>(
+    '/groups/:id',
+    { onRequest: csrf },
+    async (request, reply) => {
+      const userId = getSessionUserId(request);
+      if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+      const { id } = request.params;
+      const { cardIds, updatedAt } = request.body as { cardIds?: string[]; updatedAt: string };
+
+      if (!updatedAt) return reply.code(400).send({ error: 'updatedAt is required for optimistic locking' });
+
+      const group = await prisma.group.findUnique({ where: { id }, include: { retro: true } });
+      if (!group) return reply.code(404).send({ error: 'Group not found' });
+
+      const retro = group.retro as { phase: string; teamId: string };
+
+      const membership = await prisma.teamMember.findUnique({
+        where: { teamId_userId: { teamId: retro.teamId, userId } },
+      });
+      if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+      if (retro.phase !== 'GROUP') {
+        return reply.code(422).send({ error: 'Group operations are only available in GROUP phase' });
+      }
+
+      // Optimistic locking: compare updatedAt tokens
+      const storedUpdatedAt = (group as unknown as { updatedAt: Date }).updatedAt;
+      const clientTime = new Date(updatedAt);
+      if (isNaN(clientTime.getTime()) || storedUpdatedAt.getTime() !== clientTime.getTime()) {
+        return reply.code(409).send({ error: 'Conflict: updatedAt mismatch — please fetch the latest version and retry' });
+      }
+
+      // Assign cards to this group
+      const updated = await prisma.group.update({
+        where: { id },
+        data: {
+          ...(cardIds !== undefined
+            ? {
+                cards: {
+                  set: cardIds.map((cid) => ({ id: cid })),
+                },
+              }
+            : {}),
+        },
+        include: { cards: true },
+      });
+
+      const result = {
+        id: updated.id,
+        title: updated.title,
+        retroId: updated.retroId,
+        updatedAt: (updated as unknown as { updatedAt: Date }).updatedAt,
+        createdAt: (updated as unknown as { createdAt: Date }).createdAt,
+        cardIds: (updated.cards as Array<{ id: string }>).map((c) => c.id),
+      };
+
+      return reply.code(200).send(result);
+    },
+  );
+
+  // ---------------------------------------------------------------------------
   // POST /retros/:id/phase — advance phase strictly forward; facilitator only
   // ---------------------------------------------------------------------------
   app.post<{ Params: { id: string } }>(

@@ -12,9 +12,9 @@ vi.mock('../db.js', () => {
   const retros = new Map<string, { id: string; title: string; template: string; phase: string; teamId: string; facilitatorId: string; createdAt: Date; updatedAt: Date }>();
   const invites = new Map<string, { id: string; token: string; teamId: string; expiresAt: Date; usedAt: Date | null; createdAt: Date }>();
   const cards = new Map<string, { id: string; content: string; column: string; retroId: string; authorId: string; groupId: string | null; createdAt: Date; updatedAt: Date }>();
-  const groups = new Map<string, { id: string; title: string; retroId: string; createdAt: Date; updatedAt: Date }>();
   const votes = new Map<string, { id: string; count: number; retroId: string; groupId: string; userId: string; createdAt: Date }>();
   const actions = new Map<string, { id: string; title: string; dueDate: Date | null; done: boolean; retroId: string; assigneeId: string | null; createdAt: Date; updatedAt: Date }>();
+  const groups = new Map<string, { id: string; title: string; retroId: string; cardIds: string[]; createdAt: Date; updatedAt: Date }>();
 
   let seq = 0;
   const uid = (prefix: string) => `${prefix}-${++seq}`;
@@ -182,6 +182,58 @@ vi.mock('../db.js', () => {
             return true;
           });
           return Promise.resolve(result.map(c => ({ ...c })));
+        }),
+        update: vi.fn(({ where, data }: { where: { id: string }; data: { groupId?: string | null } }) => {
+          const card = cards.get(where.id);
+          if (!card) return Promise.resolve(null);
+          if (data.groupId !== undefined) card.groupId = data.groupId;
+          card.updatedAt = new Date();
+          return Promise.resolve({ ...card });
+        }),
+      },
+      group: {
+        create: vi.fn(({ data }: { data: { title: string; retroId: string } }) => {
+          const group = {
+            id: uid('group'),
+            title: data.title,
+            retroId: data.retroId,
+            cardIds: [] as string[],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          groups.set(group.id, group);
+          return Promise.resolve({ ...group });
+        }),
+        findUnique: vi.fn(({ where, include }: { where: { id: string }; include?: { retro?: boolean; cards?: boolean } }) => {
+          const group = groups.get(where.id);
+          if (!group) return Promise.resolve(null);
+          const result: Record<string, unknown> = { ...group, updatedAt: group.updatedAt };
+          if (include?.retro) {
+            const retro = [...Array.from((retros as Map<string, { id: string; title: string; template: string; phase: string; teamId: string; facilitatorId: string; createdAt: Date; updatedAt: Date }>).values())].find(r => r.id === group.retroId);
+            result['retro'] = retro ?? null;
+          }
+          if (include?.cards) {
+            result['cards'] = group.cardIds.map(cid => cards.get(cid)).filter(Boolean).map(c => ({ ...c }));
+          }
+          return Promise.resolve(result);
+        }),
+        update: vi.fn(({ where, data, include }: { where: { id: string }; data: { cards?: { set: { id: string }[] } }; include?: { cards?: boolean } }) => {
+          const group = groups.get(where.id);
+          if (!group) return Promise.resolve(null);
+          if (data.cards?.set) {
+            group.cardIds = data.cards.set.map((c: { id: string }) => c.id);
+            // update card groupId references
+            for (const card of cards.values()) {
+              if (group.cardIds.includes(card.id)) card.groupId = group.id;
+              else if (card.groupId === group.id) card.groupId = null;
+            }
+          }
+          group.updatedAt = new Date();
+          const result: Record<string, unknown> = { ...group };
+          if (include?.cards) {
+            result['cards'] = group.cardIds.map(cid => cards.get(cid)).filter(Boolean).map(c => ({ ...c }));
+          }
+          return Promise.resolve(result);
         }),
       },
     },
@@ -607,7 +659,7 @@ describe('Retros API', () => {
       expect(cardsA[0]!.authorId).toBeUndefined();
     });
 
-    it('GROUP phase: all cards visible (without authorId)', async () => {
+    it('GROUP+ phase: all cards visible (without authorId)', async () => {
       const facilitator = await loginWithCsrf(app, `group-fac-${Date.now()}@test.com`);
       const teamId = await createTeam(facilitator, 'Group Team');
       const retro = await createRetro(facilitator, teamId);
@@ -825,6 +877,120 @@ describe('Retros API', () => {
         url: `/retros/${retro.id}/export/markdown`,
       });
       expect(res.statusCode).toBe(401);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // US-08: Group creation and card assignment
+  // ---------------------------------------------------------------------------
+  describe('POST /retros/:id/groups and PATCH /groups/:id', () => {
+    async function setupGroupPhaseRetro() {
+      const owner = await loginWithCsrf(app, `grp-owner-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Grp Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+
+      // Create a card in COLLECT phase
+      const { csrfToken: c1, csrfCookie: cc1 } = await getCsrf(app, owner.sessionCookie);
+      const cardRes = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/cards`,
+        headers: authHeaders(owner.sessionCookie, c1, cc1),
+        payload: { content: 'Test card', column: 'START' },
+      });
+      const card = cardRes.json() as { id: string };
+
+      // Advance to GROUP phase
+      const { csrfToken: c2, csrfCookie: cc2 } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/phase`,
+        headers: authHeaders(owner.sessionCookie, c2, cc2),
+      });
+
+      return { owner, teamId, retro, card };
+    }
+
+    it('AC-1: POST /retros/:id/groups creates a group in GROUP phase → 201', async () => {
+      const { owner, retro } = await setupGroupPhaseRetro();
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { title: 'Quick Wins' },
+      });
+      expect(res.statusCode).toBe(201);
+      const body = res.json() as Record<string, unknown>;
+      expect(body.title).toBe('Quick Wins');
+      expect(body.id).toBeDefined();
+    });
+
+    it('AC-1: PATCH /groups/:id assigns cards → 200 with cardIds', async () => {
+      const { owner, retro, card } = await setupGroupPhaseRetro();
+
+      // Create a group
+      const { csrfToken: ct1, csrfCookie: cc1 } = await getCsrf(app, owner.sessionCookie);
+      const groupRes = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, ct1, cc1),
+        payload: { title: 'Quick Wins' },
+      });
+      const group = groupRes.json() as { id: string; updatedAt: string };
+
+      // Assign card to group using correct updatedAt
+      const { csrfToken: ct2, csrfCookie: cc2 } = await getCsrf(app, owner.sessionCookie);
+      const patchRes = await app.inject({
+        method: 'PATCH',
+        url: `/groups/${group.id}`,
+        headers: authHeaders(owner.sessionCookie, ct2, cc2),
+        payload: { cardIds: [card.id], updatedAt: group.updatedAt },
+      });
+      expect(patchRes.statusCode).toBe(200);
+      const body = patchRes.json() as { cardIds: string[] };
+      expect(body.cardIds.length).toBeGreaterThanOrEqual(1);
+      expect(body.cardIds).toContain(card.id);
+    });
+
+    it('AC-2: PATCH /groups/:id returns 409 on outdated updatedAt (optimistic lock conflict)', async () => {
+      const { owner, retro, card } = await setupGroupPhaseRetro();
+
+      // Create a group
+      const { csrfToken: ct1, csrfCookie: cc1 } = await getCsrf(app, owner.sessionCookie);
+      const groupRes = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, ct1, cc1),
+        payload: { title: 'Conflict Group' },
+      });
+      const group = groupRes.json() as { id: string; updatedAt: string };
+
+      // Send an OUTDATED updatedAt (deliberately wrong timestamp)
+      const staleUpdatedAt = new Date(0).toISOString();
+      const { csrfToken: ct2, csrfCookie: cc2 } = await getCsrf(app, owner.sessionCookie);
+      const patchRes = await app.inject({
+        method: 'PATCH',
+        url: `/groups/${group.id}`,
+        headers: authHeaders(owner.sessionCookie, ct2, cc2),
+        payload: { cardIds: [card.id], updatedAt: staleUpdatedAt },
+      });
+      expect(patchRes.statusCode).toBe(409);
+    });
+
+    it('AC-3: POST /retros/:id/groups returns 422 outside GROUP phase (COLLECT)', async () => {
+      const owner = await loginWithCsrf(app, `grp-collect-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Collect Phase Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      // retro is in COLLECT phase here
+
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { title: 'Should Fail' },
+      });
+      expect(res.statusCode).toBe(422);
     });
   });
 });

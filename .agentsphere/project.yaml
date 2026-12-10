@@ -23,6 +23,10 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   group_updated, vote_cast, vote_retracted, action_created, phase_changed events.
   Export endpoints: GET /retros/:id/export/markdown and /pdf (DONE phase only).
 
+  US-08: Grouping — POST /retros/:id/groups creates group (GROUP phase only, 422 otherwise);
+  PATCH /groups/:id assigns cards with optimistic locking (updatedAt token); 409 on
+  stale updatedAt; Last-Write-Wins conflict resolution strategy.
+
   '
 components:
 - name: app
@@ -92,6 +96,11 @@ definition_of_done:
   votes for DONE retros; 422 otherwise (US-11/AC-1, AC-3 export)
 - GET /retros/:id/export/pdf returns 200 application/pdf for DONE retros; 422 otherwise
   (US-11/AC-2, AC-3 export)
+- POST /retros/:id/groups creates group with title in GROUP phase; returns 201 (US-08/AC-1)
+- PATCH /groups/:id assigns cardIds to group with correct updatedAt; returns 200 with
+  cardIds array (US-08/AC-1)
+- PATCH /groups/:id returns 409 when updatedAt does not match stored value (US-08/AC-2)
+- POST /retros/:id/groups returns 422 outside GROUP phase (US-08/AC-3)
 network:
   needs: []
 services:
