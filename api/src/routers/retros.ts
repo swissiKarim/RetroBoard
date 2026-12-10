@@ -885,4 +885,145 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
     reply.header('Content-Length', pdfBuffer.length.toString());
     return reply.code(200).send(pdfBuffer);
   });
+
+  // ---------------------------------------------------------------------------
+  // GET /retros/:id/export?format=markdown|pdf
+  // Unified export endpoint (AC-1, AC-2 of US-12). Delegates to the same logic
+  // as the path-based endpoints above. Accessible only to team members (AC-3).
+  // ---------------------------------------------------------------------------
+  app.get<{ Params: { id: string }; Querystring: { format?: string } }>(
+    '/retros/:id/export',
+    async (request, reply) => {
+      const userId = getSessionUserId(request);
+      if (!userId) {
+        return reply.code(401).send({ error: 'Unauthorized' });
+      }
+
+      const { id } = request.params;
+      const format = (request.query as { format?: string }).format ?? '';
+
+      if (format !== 'markdown' && format !== 'pdf') {
+        return reply.code(400).send({ error: 'format must be "markdown" or "pdf"' });
+      }
+
+      const retro = await prisma.retro.findUnique({
+        where: { id },
+        include: {
+          groups: {
+            include: {
+              votes: true,
+              cards: true,
+            },
+          },
+          actions: {
+            include: { assignee: true },
+          },
+        },
+      });
+
+      if (!retro) {
+        return reply.code(404).send({ error: 'Retro not found' });
+      }
+
+      if (retro.phase !== 'DONE') {
+        return reply.code(422).send({ error: 'Export is only available after the retro reaches DONE phase' });
+      }
+
+      const membership = await prisma.teamMember.findUnique({
+        where: { teamId_userId: { teamId: retro.teamId, userId } },
+      });
+      if (!membership) {
+        return reply.code(403).send({ error: 'Forbidden' });
+      }
+
+      // Groups sorted by vote count descending
+      const sortedGroups = [...retro.groups].sort((a, b) => {
+        const votesA = a.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+        const votesB = b.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+        return votesB - votesA;
+      });
+
+      if (format === 'markdown') {
+        const lines: string[] = [];
+        lines.push(`# ${retro.title}`);
+        lines.push('');
+        lines.push(`**Template:** ${retro.template}`);
+        lines.push('');
+        lines.push('## Groups');
+        lines.push('');
+
+        for (const group of sortedGroups) {
+          const totalVotes = group.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+          lines.push(`### ${group.title}`);
+          lines.push('');
+          lines.push(`**Votes:** ${totalVotes}`);
+          lines.push('');
+          for (const card of group.cards) {
+            lines.push(`- ${card.content}`);
+          }
+          lines.push('');
+        }
+
+        if (retro.actions.length > 0) {
+          lines.push('## Actions');
+          lines.push('');
+          for (const action of retro.actions) {
+            const assignee = action.assignee ? action.assignee.email : 'Unassigned';
+            const due = action.dueDate ? action.dueDate.toISOString().split('T')[0] : 'No due date';
+            lines.push(`- **${action.title}** — ${assignee} (due: ${due})`);
+          }
+          lines.push('');
+        }
+
+        const markdown = lines.join('\n');
+        reply.header('Content-Type', 'text/markdown; charset=utf-8');
+        reply.header('Content-Disposition', `attachment; filename="retro-${id}.md"`);
+        return reply.code(200).send(markdown);
+      }
+
+      // format === 'pdf'
+      const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+        const doc = new PDFDocument({ margin: 50 });
+        const chunks: Buffer[] = [];
+        doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', reject);
+
+        doc.fontSize(20).text(retro.title, { align: 'center' });
+        doc.moveDown();
+        doc.fontSize(12).text(`Template: ${retro.template}`, { align: 'center' });
+        doc.moveDown(2);
+
+        doc.fontSize(16).text('Groups', { underline: true });
+        doc.moveDown();
+
+        for (const group of sortedGroups) {
+          const totalVotes = group.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+          doc.fontSize(14).text(`${group.title} (${totalVotes} votes)`);
+          doc.moveDown(0.5);
+          for (const card of group.cards) {
+            doc.fontSize(11).text(`  • ${card.content}`);
+          }
+          doc.moveDown();
+        }
+
+        if (retro.actions.length > 0) {
+          doc.fontSize(16).text('Actions', { underline: true });
+          doc.moveDown();
+          for (const action of retro.actions) {
+            const assignee = action.assignee ? action.assignee.email : 'Unassigned';
+            const due = action.dueDate ? action.dueDate.toISOString().split('T')[0] : 'No due date';
+            doc.fontSize(11).text(`• ${action.title} — ${assignee} (due: ${due})`);
+          }
+        }
+
+        doc.end();
+      });
+
+      reply.header('Content-Type', 'application/pdf');
+      reply.header('Content-Disposition', `attachment; filename="retro-${id}.pdf"`);
+      reply.header('Content-Length', pdfBuffer.length.toString());
+      return reply.code(200).send(pdfBuffer);
+    },
+  );
 }

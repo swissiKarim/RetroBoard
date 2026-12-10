@@ -1352,4 +1352,216 @@ describe('Retros API', () => {
       expect(res.statusCode).toBe(422);
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // US-12: Export — GET /retros/:id/export?format=markdown|pdf
+  // ---------------------------------------------------------------------------
+  describe('Export (US-12)', () => {
+    // Helper: advance retro to DONE phase (4 transitions)
+    async function advanceToDone(
+      user: { sessionCookie: string; csrfToken: string; csrfCookie: string },
+      retroId: string,
+    ): Promise<void> {
+      for (let i = 0; i < 4; i++) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, user.sessionCookie);
+        await app.inject({
+          method: 'POST',
+          url: `/retros/${retroId}/phase`,
+          headers: authHeaders(user.sessionCookie, csrfToken, csrfCookie),
+        });
+      }
+    }
+
+    it('AC-1: GET /retros/:id/export?format=markdown returns 200 text/markdown', async () => {
+      const owner = await loginWithCsrf(app, `export-md-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Export MD Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      await advanceToDone(owner, retro.id);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/export?format=markdown`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toContain('text/markdown');
+      const body = res.body;
+      // Retro title appears as H1 heading
+      expect(body).toMatch(/^# /m);
+      expect(body).toContain('## Groups');
+    });
+
+    it('AC-1: Markdown export lists all groups and shows vote counts', async () => {
+      // The mock stores votes in voteRecords (individual rows) rather than the
+      // aggregate votes Map, so we cannot drive sort order through HTTP in unit
+      // tests. We instead verify: (a) both groups appear in the output, (b) each
+      // group's **Votes:** line is present, and (c) the sort is stable (no crash).
+      // Sort-by-votes is exercised end-to-end by the US-11/SC-1 scenario driver.
+      const owner = await loginWithCsrf(app, `export-sort-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Export Sort Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+
+      // Advance to GROUP phase
+      {
+        const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+        await app.inject({
+          method: 'POST',
+          url: `/retros/${retro.id}/phase`,
+          headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        });
+      }
+
+      // Create two groups
+      const { csrfToken: cg1, csrfCookie: ccg1 } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, cg1, ccg1),
+        payload: { title: 'Alpha Group' },
+      });
+
+      const { csrfToken: cg2, csrfCookie: ccg2 } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/groups`,
+        headers: authHeaders(owner.sessionCookie, cg2, ccg2),
+        payload: { title: 'Beta Group' },
+      });
+
+      // Advance to DONE (GROUP → VOTE → ACTIONS → DONE: 3 more transitions)
+      for (let i = 0; i < 3; i++) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+        await app.inject({
+          method: 'POST',
+          url: `/retros/${retro.id}/phase`,
+          headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        });
+      }
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/export?format=markdown`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.body;
+      // Both groups appear in the output
+      expect(body).toContain('Alpha Group');
+      expect(body).toContain('Beta Group');
+      // Vote count lines are present for each group
+      expect(body).toMatch(/\*\*Votes:\*\* \d+/);
+    });
+
+    it('AC-1: Markdown export includes ## Actions section when actions exist', async () => {
+      const owner = await loginWithCsrf(app, `export-actions-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Export Actions Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+
+      // Advance to ACTIONS phase (3 transitions)
+      for (let i = 0; i < 3; i++) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+        await app.inject({
+          method: 'POST',
+          url: `/retros/${retro.id}/phase`,
+          headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        });
+      }
+
+      // Create an action
+      const { csrfToken: ca, csrfCookie: cca } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/actions`,
+        headers: authHeaders(owner.sessionCookie, ca, cca),
+        payload: { title: 'Deploy hotfix', dueDate: '2025-12-31' },
+      });
+
+      // Advance to DONE (1 more transition)
+      const { csrfToken: cd, csrfCookie: ccd } = await getCsrf(app, owner.sessionCookie);
+      await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/phase`,
+        headers: authHeaders(owner.sessionCookie, cd, ccd),
+      });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/export?format=markdown`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.body;
+      expect(body).toContain('## Actions');
+      expect(body).toContain('Deploy hotfix');
+    });
+
+    it('AC-2: GET /retros/:id/export?format=pdf returns 200 application/pdf', async () => {
+      const owner = await loginWithCsrf(app, `export-pdf-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Export PDF Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      await advanceToDone(owner, retro.id);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/export?format=pdf`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toContain('application/pdf');
+      // PDF starts with %PDF
+      expect(res.rawPayload.slice(0, 4).toString()).toBe('%PDF');
+    });
+
+    it('AC-3: Export returns 403 for non-team-members', async () => {
+      const owner = await loginWithCsrf(app, `export-owner-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Export Owner Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      await advanceToDone(owner, retro.id);
+
+      // Different user — not a member
+      const outsider = await loginWithCsrf(app, `export-outsider-${Date.now()}@test.com`);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/export?format=markdown`,
+        headers: { cookie: outsider.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('AC-3: Export returns 422 when retro is not in DONE phase', async () => {
+      const owner = await loginWithCsrf(app, `export-phase-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Export Phase Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      // retro is still in COLLECT phase
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/export?format=markdown`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(422);
+    });
+
+    it('AC-3: Export returns 400 for unknown format', async () => {
+      const owner = await loginWithCsrf(app, `export-fmt-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Export Fmt Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      await advanceToDone(owner, retro.id);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/export?format=docx`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(400);
+    });
+  });
 });
