@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
 import { LanguageSwitcher } from '../components/LanguageSwitcher.js';
+import { GroupPhase } from '../components/GroupPhase.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
@@ -328,6 +329,7 @@ export function RetroPage() {
 
   const isFacilitator = retro && currentUser && retro.facilitatorId === currentUser.userId;
   const isCollectPhase = retro?.phase === 'COLLECT';
+  const isGroupPhase = retro?.phase === 'GROUP';
   const isVotePhase = retro?.phase === 'VOTE';
 
   if (!retro) {
@@ -482,6 +484,11 @@ export function RetroPage() {
         </section>
       )}
 
+      {/* GROUP phase: drag-and-drop grouping UI */}
+      {isGroupPhase && id && (
+        <GroupPhase retroId={id} />
+      )}
+
       {/* VOTE phase: groups with vote buttons and remaining counter */}
       {isVotePhase && (
         <section aria-labelledby="vote-heading">
@@ -558,8 +565,8 @@ export function RetroPage() {
         </section>
       )}
 
-      {/* Other phases (GROUP, ACTIONS, DONE): show all cards grouped by column */}
-      {!isCollectPhase && !isVotePhase && (
+      {/* Other phases (ACTIONS, DONE): show all cards */}
+      {!isCollectPhase && !isGroupPhase && !isVotePhase && (
         <section aria-labelledby="cards-heading-grouped">
           <h2 id="cards-heading-grouped">{t(`phases.${retro.phase}`)}</h2>
           <ul data-testid="card-list" aria-label="Cards">

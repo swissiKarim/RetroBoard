@@ -647,6 +647,39 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
   );
 
   // ---------------------------------------------------------------------------
+  // GET /retros/:id/groups — list all groups for a retro
+  // ---------------------------------------------------------------------------
+  app.get<{ Params: { id: string } }>('/retros/:id/groups', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+    const { id } = request.params;
+    const retro = await prisma.retro.findUnique({ where: { id } });
+    if (!retro) return reply.code(404).send({ error: 'Retro not found' });
+
+    const membership = await prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId: retro.teamId, userId } },
+    });
+    if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+    const groups = await prisma.group.findMany({
+      where: { retroId: id },
+      include: { cards: true },
+    });
+
+    const result = groups.map((g) => ({
+      id: g.id,
+      title: g.title,
+      retroId: g.retroId,
+      updatedAt: (g as unknown as { updatedAt: Date }).updatedAt,
+      createdAt: (g as unknown as { createdAt: Date }).createdAt,
+      cardIds: (g.cards as Array<{ id: string }>).map((c) => c.id),
+    }));
+
+    return reply.code(200).send(result);
+  });
+
+  // ---------------------------------------------------------------------------
   // GET /retros/:id/events — SSE endpoint for real-time updates
   // Requires authenticated session; returns 401 otherwise.
   // ---------------------------------------------------------------------------
