@@ -137,6 +137,15 @@ vi.mock('../db.js', () => {
           retro.updatedAt = new Date();
           return Promise.resolve({ ...retro });
         }),
+        findFirst: vi.fn(({ where, orderBy }: { where: { teamId: string; id?: { not: string }; createdAt?: { lt: Date } }; orderBy?: { createdAt: string } }) => {
+          void orderBy;
+          let results = [...retros.values()].filter(r => r.teamId === where.teamId);
+          if (where.id?.not) results = results.filter(r => r.id !== where.id!.not);
+          if (where.createdAt?.lt) results = results.filter(r => r.createdAt < where.createdAt!.lt!);
+          // sort descending by createdAt
+          results.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+          return Promise.resolve(results[0] ?? null);
+        }),
       },
       invite: {
         findUnique: vi.fn(({ where }: { where: { token: string } }) => {
@@ -235,6 +244,29 @@ vi.mock('../db.js', () => {
             result['cards'] = group.cardIds.map(cid => cards.get(cid)).filter(Boolean).map(c => ({ ...c }));
           }
           return Promise.resolve(result);
+        }),
+      },
+      action: {
+        create: vi.fn(({ data }: { data: { title: string; retroId: string; assigneeId?: string | null; dueDate?: Date | null } }) => {
+          const action = {
+            id: uid('action'),
+            title: data.title,
+            retroId: data.retroId,
+            assigneeId: data.assigneeId ?? null,
+            dueDate: data.dueDate ?? null,
+            done: false,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          actions.set(action.id, action);
+          return Promise.resolve({ ...action });
+        }),
+        findMany: vi.fn(({ where, orderBy }: { where: { retroId?: string; done?: boolean }; orderBy?: unknown }) => {
+          void orderBy;
+          let result = [...actions.values()];
+          if (where.retroId !== undefined) result = result.filter(a => a.retroId === where.retroId);
+          if (where.done !== undefined) result = result.filter(a => a.done === where.done);
+          return Promise.resolve(result.map(a => ({ ...a })));
         }),
       },
       voteRecord: {
@@ -1195,6 +1227,128 @@ describe('Retros API', () => {
         headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
         payload: { groupId: 'some-group-id' },
       });
+      expect(res.statusCode).toBe(422);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // US-10: Action items — POST /retros/:id/actions, GET /retros/:id/actions
+  // ---------------------------------------------------------------------------
+  describe('Actions (US-10)', () => {
+    // Helper: advance retro to ACTIONS phase (COLLECT→GROUP→VOTE→ACTIONS)
+    async function advanceToActionsPhase(
+      user: { sessionCookie: string; csrfToken: string; csrfCookie: string },
+      retroId: string,
+    ): Promise<void> {
+      for (let i = 0; i < 3; i++) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, user.sessionCookie);
+        await app.inject({
+          method: 'POST',
+          url: `/retros/${retroId}/phase`,
+          headers: authHeaders(user.sessionCookie, csrfToken, csrfCookie),
+        });
+      }
+    }
+
+    it('AC-1: POST /retros/:id/actions creates action with title and dueDate → 201', async () => {
+      const owner = await loginWithCsrf(app, `action-create-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Action Create Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      await advanceToActionsPhase(owner, retro.id);
+
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/actions`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { title: 'Fix CI', dueDate: '2025-12-31' },
+      });
+
+      expect(res.statusCode).toBe(201);
+      const body = res.json() as { id: string; title: string; dueDate: string; retroId: string };
+      expect(body.title).toBe('Fix CI');
+      expect(body.dueDate).toContain('2025-12-31');
+      expect(body.id).toBeDefined();
+      expect(body.retroId).toBe(retro.id);
+    });
+
+    it('AC-1: GET /retros/:id/actions returns all actions for that retro', async () => {
+      const owner = await loginWithCsrf(app, `action-list-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Action List Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      await advanceToActionsPhase(owner, retro.id);
+
+      // Create two actions
+      for (const title of ['Action A', 'Action B']) {
+        const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+        await app.inject({
+          method: 'POST',
+          url: `/retros/${retro.id}/actions`,
+          headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+          payload: { title },
+        });
+      }
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retro.id}/actions`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as Array<{ title: string }>;
+      expect(body.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('AC-2 & AC-3: Carry-forward — open action from retro N appears at top of retro N+1 with carriedOver=true', async () => {
+      const owner = await loginWithCsrf(app, `carryover-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Carry Team ${Date.now()}`);
+
+      // Retro N — advance to ACTIONS and create an open action
+      const retroN = await createRetro(owner, teamId, 'Retro N');
+      await advanceToActionsPhase(owner, retroN.id);
+
+      const { csrfToken: c1, csrfCookie: cc1 } = await getCsrf(app, owner.sessionCookie);
+      const actionRes = await app.inject({
+        method: 'POST',
+        url: `/retros/${retroN.id}/actions`,
+        headers: authHeaders(owner.sessionCookie, c1, cc1),
+        payload: { title: 'Open action from N', dueDate: '2025-06-01' },
+      });
+      expect(actionRes.statusCode).toBe(201);
+
+      // Retro N+1 — same team; advance to ACTIONS
+      const retroN1 = await createRetro(owner, teamId, 'Retro N+1');
+      await advanceToActionsPhase(owner, retroN1.id);
+
+      // GET actions for retro N+1 — carried-over action must be first
+      const res = await app.inject({
+        method: 'GET',
+        url: `/retros/${retroN1.id}/actions`,
+        headers: { cookie: owner.sessionCookie },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const list = res.json() as Array<{ title: string; carriedOver: boolean }>;
+      expect(list.length).toBeGreaterThanOrEqual(1);
+      expect(list[0]!.carriedOver).toBe(true);
+      expect(list[0]!.title).toBe('Open action from N');
+    });
+
+    it('AC-3: POST /retros/:id/actions returns 422 outside ACTIONS phase (COLLECT)', async () => {
+      const owner = await loginWithCsrf(app, `action-phase-${Date.now()}@test.com`);
+      const teamId = await createTeam(owner, `Action Phase Team ${Date.now()}`);
+      const retro = await createRetro(owner, teamId);
+      // retro is still in COLLECT phase
+
+      const { csrfToken, csrfCookie } = await getCsrf(app, owner.sessionCookie);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/retros/${retro.id}/actions`,
+        headers: authHeaders(owner.sessionCookie, csrfToken, csrfCookie),
+        payload: { title: 'Should fail' },
+      });
+
       expect(res.statusCode).toBe(422);
     });
   });
