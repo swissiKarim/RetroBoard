@@ -11,8 +11,14 @@ describe('RegisterPage', () => {
     expect(screen.getByTestId('register-submit')).toBeInTheDocument();
   });
 
+  it('renders language-switcher', () => {
+    render(<RegisterPage />);
+    expect(screen.getByTestId('language-switcher')).toBeInTheDocument();
+  });
+
   it('fields are labelled and keyboard-accessible', () => {
     render(<RegisterPage />);
+    // EN translation keys
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
     expect(screen.getByLabelText('Confirm password')).toBeInTheDocument();
