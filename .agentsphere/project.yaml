@@ -60,6 +60,12 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   returns all actions for the retro, prepending open (non-done) actions from the team''s
   immediately preceding retro flagged with {carriedOver: true}.
 
+  US-12: Export Markdown and PDF — GET /retros/:id/export?format=markdown returns
+  text/markdown with groups sorted descending by vote count and actions section; GET
+  /retros/:id/export?format=pdf returns application/pdf generated locally with pdfkit;
+  both endpoints require DONE phase (422 otherwise) and team membership (403 for non-members);
+  SSE events card_created, phase_changed, vote_cast broadcast to connected clients.
+
   '
 components:
 - name: app
@@ -131,6 +137,15 @@ definition_of_done:
   votes for DONE retros; 422 otherwise (US-11/AC-1, AC-3 export)
 - GET /retros/:id/export/pdf returns 200 application/pdf for DONE retros; 422 otherwise
   (US-11/AC-2, AC-3 export)
+- GET /retros/:id/export?format=markdown returns 200 text/markdown with groups sorted
+  descending by vote count, cards listed per group, and actions section (US-12/AC-1)
+- GET /retros/:id/export?format=pdf returns 200 application/pdf generated locally
+  with pdfkit; content equivalent to markdown export (US-12/AC-2)
+- Export ?format= endpoints return 403 for non-team-members; 422 outside DONE phase
+  (US-12/AC-3)
+- SSE broadcasts card_created event within 2s of card creation (US-12/SC-1)
+- SSE broadcasts phase_changed event with phase=GROUP when facilitator advances (US-12/SC-2)
+- SSE broadcasts vote_cast event when a vote is cast (US-12/SC-3)
 - POST /retros/:id/groups creates group with title in GROUP phase; returns 201 (US-08/AC-1)
 - PATCH /groups/:id assigns cardIds to group with correct updatedAt; returns 200 with
   cardIds array (US-08/AC-1)
