@@ -85,7 +85,7 @@ if [ "$LOGIN_CODE" = "200" ]; then
     CSRF_RESP2=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
     CSRF_TOKEN2=$(echo "$CSRF_RESP2" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
 
-    # Create retro in that team
+    # Create retro in that team (COLLECT phase — for US-14 scenarios)
     RETRO_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
       -X POST "$API_URL/retros" \
       -H 'Content-Type: application/json' \
@@ -136,6 +136,51 @@ if [ "$LOGIN_CODE" = "200" ]; then
       echo "Advance to VOTE status: $PHASE_CODE2"
     else
       echo "==> Seed: WARNING - create retro returned $RETRO_CODE, skipping phase advance"
+    fi
+
+    # Create a GROUP-phase retro for US-16 scenarios
+    CSRF_RESP_G=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+    CSRF_TOKEN_G=$(echo "$CSRF_RESP_G" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+
+    GROUP_RETRO_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+      -X POST "$API_URL/retros" \
+      -H 'Content-Type: application/json' \
+      -H "x-csrf-token: $CSRF_TOKEN_G" \
+      -d "{\"title\":\"Group Phase Retro\",\"template\":\"START_STOP_CONTINUE\",\"teamId\":\"$TEAM_ID\"}")
+    GROUP_RETRO_CODE=$(echo "$GROUP_RETRO_RESP" | tail -1)
+    GROUP_RETRO_BODY=$(echo "$GROUP_RETRO_RESP" | head -1)
+    echo "Create group retro status: $GROUP_RETRO_CODE"
+    echo "Create group retro body: $GROUP_RETRO_BODY"
+
+    if [ "$GROUP_RETRO_CODE" = "201" ]; then
+      GROUP_RETRO_ID=$(echo "$GROUP_RETRO_BODY" | sed 's/.*"id":"\([^"]*\)".*/\1/')
+      echo "Group Retro ID: $GROUP_RETRO_ID"
+
+      # Add a card to the GROUP retro (while still in COLLECT phase)
+      CSRF_RESP_GC=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+      CSRF_TOKEN_GC=$(echo "$CSRF_RESP_GC" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+      CARD_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+        -X POST "$API_URL/retros/$GROUP_RETRO_ID/cards" \
+        -H 'Content-Type: application/json' \
+        -H "x-csrf-token: $CSRF_TOKEN_GC" \
+        -d '{"content":"Seed card for grouping","column":"START"}')
+      CARD_CODE=$(echo "$CARD_RESP" | tail -1)
+      echo "Create card status: $CARD_CODE"
+
+      # Advance to GROUP phase
+      CSRF_RESP_GP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+      CSRF_TOKEN_GP=$(echo "$CSRF_RESP_GP" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+      PHASE_RESP_G=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+        -X POST "$API_URL/retros/$GROUP_RETRO_ID/phase" \
+        -H 'Content-Type: application/json' \
+        -H "x-csrf-token: $CSRF_TOKEN_GP" \
+        -d '{}')
+      PHASE_CODE_G=$(echo "$PHASE_RESP_G" | tail -1)
+      PHASE_BODY_G=$(echo "$PHASE_RESP_G" | head -1)
+      echo "Advance to GROUP phase status: $PHASE_CODE_G"
+      echo "Advance to GROUP phase body: $PHASE_BODY_G"
+    else
+      echo "==> Seed: WARNING - create group retro returned $GROUP_RETRO_CODE"
     fi
   else
     echo "==> Seed: WARNING - create team returned $TEAM_CODE, skipping retro creation"

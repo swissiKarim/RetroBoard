@@ -84,6 +84,23 @@
     "cancelCard": "Cancel",
     "noCards": "No cards yet. Add the first one!"
   },
+  "group": {
+    "createGroup": "Create Group",
+    "groupTitleLabel": "Group title",
+    "groupTitlePlaceholder": "Enter group title…",
+    "create": "Create",
+    "creating": "Creating…",
+    "cancel": "Cancel",
+    "createError": "Failed to create group.",
+    "conflictResolved": "Conflict resolved — card assigned.",
+    "conflictError": "Could not assign card after retries.",
+    "ungrouped": "Ungrouped cards",
+    "noUngrouped": "All cards are grouped.",
+    "groups": "Groups",
+    "noGroups": "No groups yet. Create one above.",
+    "dropHere": "Drop cards here…",
+    "dragHandle": "Drag handle"
+  },
   "phases": {
     "COLLECT": "Collect",
     "GROUP": "Group",

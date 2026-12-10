@@ -84,6 +84,23 @@
     "cancelCard": "Abbrechen",
     "noCards": "Noch keine Karten. Füge die erste hinzu!"
   },
+  "group": {
+    "createGroup": "Gruppe erstellen",
+    "groupTitleLabel": "Gruppenname",
+    "groupTitlePlaceholder": "Gruppenname eingeben…",
+    "create": "Erstellen",
+    "creating": "Wird erstellt…",
+    "cancel": "Abbrechen",
+    "createError": "Gruppe konnte nicht erstellt werden.",
+    "conflictResolved": "Konflikt behoben – Karte zugewiesen.",
+    "conflictError": "Karte konnte nach mehreren Versuchen nicht zugewiesen werden.",
+    "ungrouped": "Nicht gruppierte Karten",
+    "noUngrouped": "Alle Karten sind gruppiert.",
+    "groups": "Gruppen",
+    "noGroups": "Noch keine Gruppen. Erstelle eine oben.",
+    "dropHere": "Karten hier ablegen…",
+    "dragHandle": "Ziehpunkt"
+  },
   "phases": {
     "COLLECT": "Sammeln",
     "GROUP": "Gruppieren",
