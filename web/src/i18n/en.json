@@ -1,0 +1,55 @@
+{
+  "nav": {
+    "login": "Sign in",
+    "register": "Register",
+    "dashboard": "Dashboard"
+  },
+  "login": {
+    "title": "Sign in to RetroBoard",
+    "emailLabel": "Email address",
+    "passwordLabel": "Password",
+    "submitButton": "Sign in",
+    "submitting": "Signing in\u2026",
+    "registerLink": "Register",
+    "noAccount": "Don't have an account?",
+    "errorInvalid": "Invalid email or password.",
+    "errorRateLimit": "Too many login attempts. Please wait a moment and try again.",
+    "errorUnexpected": "An unexpected error occurred. Please try again.",
+    "formLabel": "Login form"
+  },
+  "register": {
+    "title": "Create your RetroBoard account",
+    "emailLabel": "Email address",
+    "passwordLabel": "Password",
+    "confirmPasswordLabel": "Confirm password",
+    "submitButton": "Create account",
+    "submitting": "Creating account\u2026",
+    "loginLink": "Sign in",
+    "hasAccount": "Already have an account?",
+    "errorEmailRequired": "Email is required.",
+    "errorEmailInvalid": "Enter a valid email address.",
+    "errorPasswordRequired": "Password is required.",
+    "errorPasswordShort": "Password must be at least 8 characters.",
+    "errorConfirmRequired": "Please confirm your password.",
+    "errorPasswordsMismatch": "Passwords do not match.",
+    "errorApiFailure": "Registration failed. The email may already be in use.",
+    "errorUnexpected": "An unexpected error occurred. Please try again.",
+    "formLabel": "Registration form"
+  },
+  "dashboard": {
+    "title": "RetroBoard",
+    "subtitle": "Sprint retrospectives made simple."
+  },
+  "phases": {
+    "COLLECT": "Collect",
+    "GROUP": "Group",
+    "VOTE": "Vote",
+    "ACTION": "Actions",
+    "DONE": "Done"
+  },
+  "language": {
+    "switcher": "Language",
+    "de": "DE",
+    "en": "EN"
+  }
+}

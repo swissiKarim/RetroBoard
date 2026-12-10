@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '../components/LanguageSwitcher.js';
 
 interface LoginPageProps {
   onLogin?: (email: string, password: string) => Promise<{ ok: boolean; status: number }>;
@@ -6,6 +8,7 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onLogin, onNavigateRegister }: LoginPageProps) {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -20,14 +23,14 @@ export function LoginPage({ onLogin, onNavigateRegister }: LoginPageProps) {
         const result = await onLogin(email, password);
         if (!result.ok) {
           if (result.status === 429) {
-            setError('Too many login attempts. Please wait a moment and try again.');
+            setError(t('login.errorRateLimit'));
           } else {
-            setError('Invalid email or password.');
+            setError(t('login.errorInvalid'));
           }
         }
       }
     } catch {
-      setError('An unexpected error occurred. Please try again.');
+      setError(t('login.errorUnexpected'));
     } finally {
       setLoading(false);
     }
@@ -35,15 +38,16 @@ export function LoginPage({ onLogin, onNavigateRegister }: LoginPageProps) {
 
   return (
     <main className="auth-page">
-      <h1>Sign in to RetroBoard</h1>
-      <form onSubmit={handleSubmit} noValidate aria-label="Login form">
+      <LanguageSwitcher />
+      <h1>{t('login.title')}</h1>
+      <form onSubmit={handleSubmit} noValidate aria-label={t('login.formLabel')}>
         {error && (
           <div role="alert" data-testid="login-error" className="form-error">
             {error}
           </div>
         )}
         <div className="form-group">
-          <label htmlFor="login-email">Email address</label>
+          <label htmlFor="login-email">{t('login.emailLabel')}</label>
           <input
             id="login-email"
             data-testid="login-email"
@@ -56,7 +60,7 @@ export function LoginPage({ onLogin, onNavigateRegister }: LoginPageProps) {
           />
         </div>
         <div className="form-group">
-          <label htmlFor="login-password">Password</label>
+          <label htmlFor="login-password">{t('login.passwordLabel')}</label>
           <input
             id="login-password"
             data-testid="login-password"
@@ -74,10 +78,10 @@ export function LoginPage({ onLogin, onNavigateRegister }: LoginPageProps) {
           disabled={loading}
           aria-busy={loading}
         >
-          {loading ? 'Signing in…' : 'Sign in'}
+          {loading ? t('login.submitting') : t('login.submitButton')}
         </button>
         <p className="auth-link">
-          Don&apos;t have an account?{' '}
+          {t('login.noAccount')}{' '}
           <a
             href="/register"
             data-testid="login-register-link"
@@ -88,7 +92,7 @@ export function LoginPage({ onLogin, onNavigateRegister }: LoginPageProps) {
               }
             }}
           >
-            Register
+            {t('login.registerLink')}
           </a>
         </p>
       </form>

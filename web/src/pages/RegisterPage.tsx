@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '../components/LanguageSwitcher.js';
 
 interface RegisterPageProps {
   onRegister?: (email: string, password: string) => Promise<{ ok: boolean; status: number }>;
@@ -6,6 +8,7 @@ interface RegisterPageProps {
 }
 
 export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps) {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -14,12 +17,12 @@ export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps)
 
   function validate(): Record<string, string> {
     const errs: Record<string, string> = {};
-    if (!email) errs['email'] = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs['email'] = 'Enter a valid email address.';
-    if (!password) errs['password'] = 'Password is required.';
-    else if (password.length < 8) errs['password'] = 'Password must be at least 8 characters.';
-    if (!confirmPassword) errs['confirmPassword'] = 'Please confirm your password.';
-    else if (password !== confirmPassword) errs['confirmPassword'] = 'Passwords do not match.';
+    if (!email) errs['email'] = t('register.errorEmailRequired');
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs['email'] = t('register.errorEmailInvalid');
+    if (!password) errs['password'] = t('register.errorPasswordRequired');
+    else if (password.length < 8) errs['password'] = t('register.errorPasswordShort');
+    if (!confirmPassword) errs['confirmPassword'] = t('register.errorConfirmRequired');
+    else if (password !== confirmPassword) errs['confirmPassword'] = t('register.errorPasswordsMismatch');
     return errs;
   }
 
@@ -34,11 +37,11 @@ export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps)
       if (onRegister) {
         const result = await onRegister(email, password);
         if (!result.ok) {
-          setErrors({ form: 'Registration failed. The email may already be in use.' });
+          setErrors({ form: t('register.errorApiFailure') });
         }
       }
     } catch {
-      setErrors({ form: 'An unexpected error occurred. Please try again.' });
+      setErrors({ form: t('register.errorUnexpected') });
     } finally {
       setLoading(false);
     }
@@ -46,15 +49,16 @@ export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps)
 
   return (
     <main className="auth-page">
-      <h1>Create your RetroBoard account</h1>
-      <form onSubmit={handleSubmit} noValidate aria-label="Registration form">
+      <LanguageSwitcher />
+      <h1>{t('register.title')}</h1>
+      <form onSubmit={handleSubmit} noValidate aria-label={t('register.formLabel')}>
         {errors['form'] && (
           <div role="alert" data-testid="register-error" className="form-error">
             {errors['form']}
           </div>
         )}
         <div className="form-group">
-          <label htmlFor="register-email">Email address</label>
+          <label htmlFor="register-email">{t('register.emailLabel')}</label>
           <input
             id="register-email"
             data-testid="register-email"
@@ -74,7 +78,7 @@ export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps)
           )}
         </div>
         <div className="form-group">
-          <label htmlFor="register-password">Password</label>
+          <label htmlFor="register-password">{t('register.passwordLabel')}</label>
           <input
             id="register-password"
             data-testid="register-password"
@@ -94,7 +98,7 @@ export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps)
           )}
         </div>
         <div className="form-group">
-          <label htmlFor="register-confirm-password">Confirm password</label>
+          <label htmlFor="register-confirm-password">{t('register.confirmPasswordLabel')}</label>
           <input
             id="register-confirm-password"
             data-testid="register-confirm-password"
@@ -119,10 +123,10 @@ export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps)
           disabled={loading}
           aria-busy={loading}
         >
-          {loading ? 'Creating account…' : 'Create account'}
+          {loading ? t('register.submitting') : t('register.submitButton')}
         </button>
         <p className="auth-link">
-          Already have an account?{' '}
+          {t('register.hasAccount')}{' '}
           <a
             href="/login"
             data-testid="register-login-link"
@@ -133,7 +137,7 @@ export function RegisterPage({ onRegister, onNavigateLogin }: RegisterPageProps)
               }
             }}
           >
-            Sign in
+            {t('register.loginLink')}
           </a>
         </p>
       </form>

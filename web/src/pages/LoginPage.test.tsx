@@ -10,8 +10,14 @@ describe('LoginPage', () => {
     expect(screen.getByTestId('login-submit')).toBeInTheDocument();
   });
 
+  it('renders language-switcher', () => {
+    render(<LoginPage />);
+    expect(screen.getByTestId('language-switcher')).toBeInTheDocument();
+  });
+
   it('fields are labelled and keyboard-accessible', () => {
     render(<LoginPage />);
+    // EN translation keys: login.emailLabel = "Email address", login.passwordLabel = "Password"
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
   });

@@ -16,6 +16,9 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   US-13: Authentication UI — web service serves React app with /login and /register
   pages; ui scenarios use ASB_SVC_WEB_URL.
 
+  US-19: i18n — react-i18next with en.json and de.json; LanguageSwitcher component
+  with data-testid=language-switcher on all pages; no hard-coded UI strings.
+
   '
 components:
 - name: app
@@ -75,6 +78,10 @@ definition_of_done:
 - Login page renders with login-email, login-password, login-submit data-testids (US-13/SC-2)
 - Register page renders with register-email, register-password, register-submit data-testids
   (US-13/SC-3)
+- All UI strings externalised into web/src/i18n/en.json and de.json via react-i18next
+  (US-19/AC-1)
+- LanguageSwitcher with data-testid=language-switcher visible on all pages (US-19/AC-2,
+  AC-3)
 network:
   needs: []
 services:
