@@ -19,6 +19,10 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   US-19: i18n — react-i18next with en.json and de.json; LanguageSwitcher component
   with data-testid=language-switcher on all pages; no hard-coded UI strings.
 
+  US-11: Real-time SSE — GET /retros/:id/events SSE endpoint; broadcast card_created,
+  group_updated, vote_cast, vote_retracted, action_created, phase_changed events.
+  Export endpoints: GET /retros/:id/export/markdown and /pdf (DONE phase only).
+
   '
 components:
 - name: app
@@ -82,6 +86,12 @@ definition_of_done:
   (US-19/AC-1)
 - LanguageSwitcher with data-testid=language-switcher visible on all pages (US-19/AC-2,
   AC-3)
+- GET /retros/:id/events SSE endpoint returns 200 text/event-stream for authenticated
+  members; 401 for unauthenticated (US-11/AC-1, AC-3)
+- GET /retros/:id/export/markdown returns 200 text/markdown with groups sorted by
+  votes for DONE retros; 422 otherwise (US-11/AC-1, AC-3 export)
+- GET /retros/:id/export/pdf returns 200 application/pdf for DONE retros; 422 otherwise
+  (US-11/AC-2, AC-3 export)
 network:
   needs: []
 services:

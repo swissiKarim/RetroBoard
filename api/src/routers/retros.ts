@@ -1,5 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { prisma } from '../db.js';
+import { registerClient, broadcast } from '../sse.js';
+// pdfkit is CommonJS; use createRequire for ESM compatibility
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const PDFDocument = require('pdfkit') as typeof import('pdfkit');
 
 type CsrfApp = FastifyInstance & {
   csrfProtection: (req: unknown, rep: unknown, done: (err?: Error) => void) => void;
@@ -136,6 +142,9 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
         data: { content, column, retroId: id, authorId: userId },
       });
 
+      // Broadcast SSE event
+      broadcast(id, { type: 'card_created', data: { id: card.id, column: card.column } });
+
       // Never expose authorId in response
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { authorId: _a, ...cardWithoutAuthor } = card as typeof card & { authorId: string };
@@ -228,7 +237,250 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
         data: { phase: next },
       });
 
+      // Broadcast SSE phase_changed event
+      broadcast(id, { type: 'phase_changed', data: { phase: next } });
+
       return reply.code(200).send(updated);
     },
   );
+
+  // ---------------------------------------------------------------------------
+  // GET /retros/:id/events — SSE endpoint for real-time updates
+  // Requires authenticated session; returns 401 otherwise.
+  // ---------------------------------------------------------------------------
+  app.get<{ Params: { id: string } }>('/retros/:id/events', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+
+    const { id } = request.params;
+    const retro = await prisma.retro.findUnique({ where: { id } });
+    if (!retro) {
+      return reply.code(404).send({ error: 'Retro not found' });
+    }
+
+    // Check team membership
+    const membership = await prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId: retro.teamId, userId } },
+    });
+    if (!membership) {
+      return reply.code(403).send({ error: 'Forbidden' });
+    }
+
+    // Set SSE headers
+    reply.raw.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    reply.raw.flushHeaders?.();
+
+    // Send initial keep-alive comment
+    reply.raw.write(': connected\n\n');
+
+    const cleanup = registerClient(id, reply);
+
+    // Keep-alive ping every 15s
+    const heartbeat = setInterval(() => {
+      try {
+        reply.raw.write(': ping\n\n');
+      } catch {
+        // ignore
+      }
+    }, 15000);
+
+    request.raw.on('close', () => {
+      clearInterval(heartbeat);
+      cleanup();
+    });
+
+    // Return a promise that never resolves — connection stays open until client disconnects
+    return new Promise<void>((resolve) => {
+      request.raw.on('close', resolve);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // GET /retros/:id/export/markdown — export retro as Markdown (DONE phase only)
+  // ---------------------------------------------------------------------------
+  app.get<{ Params: { id: string } }>('/retros/:id/export/markdown', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+
+    const { id } = request.params;
+    const retro = await prisma.retro.findUnique({
+      where: { id },
+      include: {
+        groups: {
+          include: {
+            votes: true,
+            cards: true,
+          },
+        },
+        actions: {
+          include: { assignee: true },
+        },
+      },
+    });
+
+    if (!retro) {
+      return reply.code(404).send({ error: 'Retro not found' });
+    }
+
+    // Only accessible in DONE phase
+    if (retro.phase !== 'DONE') {
+      return reply.code(422).send({ error: 'Export is only available after the retro reaches DONE phase' });
+    }
+
+    // Check team membership
+    const membership = await prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId: retro.teamId, userId } },
+    });
+    if (!membership) {
+      return reply.code(403).send({ error: 'Forbidden' });
+    }
+
+    // Build markdown — groups sorted by vote count descending
+    const sortedGroups = [...retro.groups].sort((a, b) => {
+      const votesA = a.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+      const votesB = b.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+      return votesB - votesA;
+    });
+
+    const lines: string[] = [];
+    lines.push(`# ${retro.title}`);
+    lines.push('');
+    lines.push(`**Template:** ${retro.template}`);
+    lines.push('');
+    lines.push('## Groups');
+    lines.push('');
+
+    for (const group of sortedGroups) {
+      const totalVotes = group.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+      lines.push(`## ${group.title}`);
+      lines.push('');
+      lines.push(`**Votes:** ${totalVotes}`);
+      lines.push('');
+      for (const card of group.cards) {
+        lines.push(`- ${card.content}`);
+      }
+      lines.push('');
+    }
+
+    if (retro.actions.length > 0) {
+      lines.push('## Actions');
+      lines.push('');
+      for (const action of retro.actions) {
+        const assignee = action.assignee ? action.assignee.email : 'Unassigned';
+        const due = action.dueDate ? action.dueDate.toISOString().split('T')[0] : 'No due date';
+        lines.push(`- **${action.title}** — ${assignee} (due: ${due})`);
+      }
+      lines.push('');
+    }
+
+    const markdown = lines.join('\n');
+
+    reply.header('Content-Type', 'text/markdown; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="retro-${id}.md"`);
+    return reply.code(200).send(markdown);
+  });
+
+  // ---------------------------------------------------------------------------
+  // GET /retros/:id/export/pdf — export retro as PDF (DONE phase only)
+  // ---------------------------------------------------------------------------
+  app.get<{ Params: { id: string } }>('/retros/:id/export/pdf', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+
+    const { id } = request.params;
+    const retro = await prisma.retro.findUnique({
+      where: { id },
+      include: {
+        groups: {
+          include: {
+            votes: true,
+            cards: true,
+          },
+        },
+        actions: {
+          include: { assignee: true },
+        },
+      },
+    });
+
+    if (!retro) {
+      return reply.code(404).send({ error: 'Retro not found' });
+    }
+
+    // Only accessible in DONE phase
+    if (retro.phase !== 'DONE') {
+      return reply.code(422).send({ error: 'Export is only available after the retro reaches DONE phase' });
+    }
+
+    // Check team membership
+    const membership = await prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId: retro.teamId, userId } },
+    });
+    if (!membership) {
+      return reply.code(403).send({ error: 'Forbidden' });
+    }
+
+    // Build PDF using pdfkit
+    const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+      const doc = new PDFDocument({ margin: 50 });
+      const chunks: Buffer[] = [];
+      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      // Title
+      doc.fontSize(20).text(retro.title, { align: 'center' });
+      doc.moveDown();
+      doc.fontSize(12).text(`Template: ${retro.template}`, { align: 'center' });
+      doc.moveDown(2);
+
+      // Groups sorted by vote count
+      const sortedGroups = [...retro.groups].sort((a, b) => {
+        const votesA = a.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+        const votesB = b.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+        return votesB - votesA;
+      });
+
+      doc.fontSize(16).text('Groups', { underline: true });
+      doc.moveDown();
+
+      for (const group of sortedGroups) {
+        const totalVotes = group.votes.reduce((sum: number, v: { count: number }) => sum + v.count, 0);
+        doc.fontSize(14).text(`${group.title} (${totalVotes} votes)`);
+        doc.moveDown(0.5);
+        for (const card of group.cards) {
+          doc.fontSize(11).text(`  • ${card.content}`);
+        }
+        doc.moveDown();
+      }
+
+      if (retro.actions.length > 0) {
+        doc.fontSize(16).text('Actions', { underline: true });
+        doc.moveDown();
+        for (const action of retro.actions) {
+          const assignee = action.assignee ? action.assignee.email : 'Unassigned';
+          const due = action.dueDate ? action.dueDate.toISOString().split('T')[0] : 'No due date';
+          doc.fontSize(11).text(`• ${action.title} — ${assignee} (due: ${due})`);
+        }
+      }
+
+      doc.end();
+    });
+
+    reply.header('Content-Type', 'application/pdf');
+    reply.header('Content-Disposition', `attachment; filename="retro-${id}.pdf"`);
+    reply.header('Content-Length', pdfBuffer.length.toString());
+    return reply.code(200).send(pdfBuffer);
+  });
 }
