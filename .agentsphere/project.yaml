@@ -40,6 +40,13 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   votes on same group allowed; DELETE /retros/:id/votes/:voteId retracts own vote
   (200 with remaining count). VoteRecord model: individual vote rows with own IDs.
 
+  US-15: COLLECT phase card creation UI — add-card-form always visible in COLLECT
+  phase with card-column-select (one option per template column). Card textarea uses
+  data-testid=card-content; submit button uses data-testid=card-submit. After submit,
+  new card appears in card-list (data-testid=card-list); first card gets
+  data-testid=card-item and data-testid=card-content. SSE card_created event
+  triggers card refresh without page reload.
+
   '
 components:
 - name: app
@@ -108,6 +115,9 @@ definition_of_done:
 - POST /retros/:id/votes casts vote in VOTE phase; returns 201 with remaining lte 4 (US-09/AC-1)
 - Multiple votes on same group allowed; 6th vote rejected with 422 and remaining=0 (US-09/AC-2)
 - DELETE /retros/:id/votes/:voteId retracts own vote; returns 200 with remaining gte 1 (US-09/AC-3)
+- COLLECT phase shows add-card-form and card-column-select always visible (US-15/AC-1)
+- Submitting card-content + card-submit calls POST /retros/:id/cards; card appears in card-list (US-15/AC-2)
+- card-item and card-content data-testids present on card items in COLLECT phase (US-15/AC-3)
 network:
   needs: []
 services:

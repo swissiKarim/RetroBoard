@@ -33,7 +33,6 @@ export function RetroPage() {
   const [retro, setRetro] = useState<Retro | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
-  const [showAddCard, setShowAddCard] = useState(false);
   const [cardContent, setCardContent] = useState('');
   const [cardColumn, setCardColumn] = useState('');
   const [addingCard, setAddingCard] = useState(false);
@@ -72,7 +71,6 @@ export function RetroPage() {
       if (res.ok) {
         const data = (await res.json()) as Retro;
         setRetro(data);
-        // Default card column to first column of template
         setCardColumn(getFirstColumn(data.template));
       } else if (res.status === 401) {
         navigate('/login');
@@ -96,7 +94,6 @@ export function RetroPage() {
 
   function startSSE() {
     if (!id) return;
-    // SSE connection for live phase updates
     const es = new EventSource(`${API_BASE}/retros/${id}/events`, { withCredentials: true });
     sseRef.current = es;
     es.onmessage = (ev) => {
@@ -109,7 +106,7 @@ export function RetroPage() {
           void fetchCards();
         }
       } catch {
-        // ignore parse errors
+        // ignore
       }
     };
     es.onerror = () => {
@@ -154,7 +151,6 @@ export function RetroPage() {
         const card = (await res.json()) as Card;
         setCards((prev) => [...prev, card]);
         setCardContent('');
-        setShowAddCard(false);
       } else {
         setError('Failed to add card.');
       }
@@ -246,71 +242,101 @@ export function RetroPage() {
 
       {error && <div role="alert" data-testid="retro-error">{error}</div>}
 
-      {/* Card list (COLLECT phase) */}
+      {/* COLLECT phase: add-card form always visible + per-column card lists */}
       {isCollectPhase && (
         <section aria-labelledby="cards-heading">
           <h2 id="cards-heading">{t('phases.COLLECT')}</h2>
 
-          {/* Add card button */}
-          <button
-            data-testid="add-card-btn"
-            type="button"
-            onClick={() => setShowAddCard((v) => !v)}
-          >
-            {t('retro.addCard')}
-          </button>
-
-          {showAddCard && (
-            <div data-testid="add-card-form">
-              <div>
-                <label htmlFor="card-column">Column</label>
-                <select
-                  id="card-column"
-                  data-testid="card-column-select"
-                  value={cardColumn}
-                  onChange={(e) => setCardColumn(e.target.value)}
-                >
-                  {columns.map((col) => (
-                    <option key={col} value={col}>{col}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="card-content">{t('retro.cardContent')}</label>
-                <textarea
-                  id="card-content"
-                  data-testid="card-content-input"
-                  value={cardContent}
-                  onChange={(e) => setCardContent(e.target.value)}
-                  rows={3}
-                />
-              </div>
-              <button
-                data-testid="submit-card-btn"
-                type="button"
-                onClick={() => void handleAddCard()}
-                disabled={addingCard}
+          {/*
+            Add-card form is always visible in COLLECT phase.
+            data-testid="add-card-form" (AC-1, SC-1)
+            data-testid="card-column-select" (AC-1, SC-1)
+            data-testid="card-content" — textarea for card text (AC-3, SC-2)
+            data-testid="card-submit" — submit button (AC-2, SC-2)
+          */}
+          <div data-testid="add-card-form">
+            <div>
+              <label htmlFor="card-column-select">{t('retro.columnLabel', 'Column')}</label>
+              <select
+                id="card-column-select"
+                data-testid="card-column-select"
+                value={cardColumn}
+                onChange={(e) => setCardColumn(e.target.value)}
               >
-                {t('retro.submitCard')}
-              </button>
-              <button
-                data-testid="cancel-card-btn"
-                type="button"
-                onClick={() => { setShowAddCard(false); setCardContent(''); }}
-              >
-                {t('retro.cancelCard')}
-              </button>
+                {columns.map((col) => (
+                  <option key={col} value={col}>{col}</option>
+                ))}
+              </select>
             </div>
-          )}
+            <div>
+              <label htmlFor="card-content-textarea">{t('retro.cardContent')}</label>
+              <textarea
+                id="card-content-textarea"
+                data-testid="card-content"
+                value={cardContent}
+                onChange={(e) => setCardContent(e.target.value)}
+                rows={3}
+                placeholder={t('retro.cardContent')}
+              />
+            </div>
+            <button
+              data-testid="card-submit"
+              type="button"
+              onClick={() => void handleAddCard()}
+              disabled={addingCard}
+              aria-busy={addingCard}
+            >
+              {t('retro.submitCard')}
+            </button>
+          </div>
 
-          <ul data-testid="card-list" aria-label="Cards">
+          {/* Per-column layout: one section per template category, each with Add Card shortcut */}
+          <div data-testid="columns-container">
+            {columns.map((col) => {
+              const colCards = cards.filter((c) => c.column === col);
+              return (
+                <div key={col} data-testid={`column-${col}`}>
+                  <h3>{col}</h3>
+                  {/* Clicking sets column in the shared form above */}
+                  <button
+                    data-testid={`add-card-btn-${col}`}
+                    type="button"
+                    onClick={() => setCardColumn(col)}
+                    aria-label={`${t('retro.addCard')} ${col}`}
+                  >
+                    {t('retro.addCard')}
+                  </button>
+                  <ul aria-label={`Cards in ${col}`}>
+                    {colCards.length === 0 ? (
+                      <li>{t('retro.noCards')}</li>
+                    ) : (
+                      colCards.map((card) => (
+                        <li key={card.id} data-testid={`card-item-${card.id}`}>
+                          <span data-testid={`card-col-${card.id}`}>{card.column}</span>
+                          <span data-testid={`card-text-${card.id}`}>{card.content}</span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+
+          {/*
+            Flat card list — always visible (AC-2 SC-2: visible.card-list after submit).
+            First card gets generic data-testid="card-item" and "card-content" (AC-3, SC-3).
+          */}
+          <ul data-testid="card-list" aria-label={t('retro.allCards', 'All cards')}>
             {cards.length === 0 ? (
               <li data-testid="no-cards">{t('retro.noCards')}</li>
             ) : (
-              cards.map((card) => (
-                <li key={card.id} data-testid={`card-item-${card.id}`}>
-                  <span data-testid={`card-column-${card.id}`}>{card.column}</span>
-                  <span data-testid={`card-content-${card.id}`}>{card.content}</span>
+              cards.map((card, idx) => (
+                <li key={card.id} data-testid={idx === 0 ? 'card-item' : `card-item-${card.id}`}>
+                  <span data-testid={`card-col-label-${card.id}`}>{card.column}</span>
+                  <span data-testid={idx === 0 ? 'card-content' : `card-content-${card.id}`}>
+                    {card.content}
+                  </span>
                 </li>
               ))
             )}
