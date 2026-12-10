@@ -23,6 +23,20 @@ const mockRetro = {
   facilitatorId: 'user-1',
 };
 
+const mockVoteRetro = {
+  ...mockRetro,
+  phase: 'VOTE',
+};
+
+const mockGroup = {
+  id: 'group-1',
+  title: 'Things that went well',
+  retroId: 'retro-1',
+  voteCount: 2,
+  userVoteIds: ['vote-1'],
+  cards: [{ id: 'card-1', content: 'Great teamwork', column: 'START', retroId: 'retro-1' }],
+};
+
 const mockCard = {
   id: 'card-1',
   content: 'It went well',
@@ -220,5 +234,152 @@ describe('RetroPage', () => {
     renderRetroPage();
     await screen.findByTestId('phase-indicator');
     expect(screen.queryByTestId('card-submit')).not.toBeInTheDocument();
+  });
+
+  // ---------------------------------------------------------------------------
+  // VOTE phase tests (US-17)
+  // ---------------------------------------------------------------------------
+  function mockVoteFetch(overrides?: { groups?: typeof mockGroup[] }) {
+    const groups = overrides?.groups ?? [mockGroup];
+    mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
+      if (typeof url === 'string' && url.includes('/protected')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, userId: 'user-1' }) });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/cards')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [] });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/groups')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => groups });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/votes') && opts?.method === 'POST') {
+        return Promise.resolve({ ok: true, status: 201, json: async () => ({ id: 'vote-new', groupId: 'group-1', remaining: 3 }) });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/votes/') && opts?.method === 'DELETE') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ id: 'vote-1', groupId: 'group-1', remaining: 4 }) });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => mockVoteRetro });
+      }
+      if (typeof url === 'string' && url.includes('/auth/csrf-token')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ csrfToken: 'test-token' }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+  }
+
+  it('VOTE phase shows remaining-votes counter (AC-1)', async () => {
+    mockVoteFetch();
+    renderRetroPage();
+    expect(await screen.findByTestId('remaining-votes')).toBeInTheDocument();
+  });
+
+  it('VOTE phase shows vote-btn-plus (AC-1, AC-3)', async () => {
+    mockVoteFetch();
+    renderRetroPage();
+    await screen.findByTestId('remaining-votes');
+    expect(screen.getByTestId('vote-btn-plus')).toBeInTheDocument();
+  });
+
+  it('VOTE phase shows vote-btn-minus (AC-3)', async () => {
+    mockVoteFetch();
+    renderRetroPage();
+    await screen.findByTestId('remaining-votes');
+    expect(screen.getByTestId('vote-btn-minus')).toBeInTheDocument();
+  });
+
+  it('VOTE phase shows groups with their cards (AC-1)', async () => {
+    mockVoteFetch();
+    renderRetroPage();
+    await screen.findByTestId('remaining-votes');
+    expect(screen.getByTestId(`vote-group-${mockGroup.id}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`group-title-${mockGroup.id}`)).toHaveTextContent('Things that went well');
+  });
+
+  it('VOTE phase: clicking +Vote calls POST /votes and updates remaining (AC-2)', async () => {
+    mockVoteFetch();
+    renderRetroPage();
+    await screen.findByTestId('remaining-votes');
+
+    fireEvent.click(screen.getByTestId('vote-btn-plus'));
+
+    await waitFor(() => {
+      // remaining updated from API response (3)
+      expect(screen.getByTestId('remaining-votes')).toHaveTextContent('3');
+    });
+  });
+
+  it('VOTE phase: on HTTP 422 quota exceeded, vote-quota-msg appears (AC-2)', async () => {
+    mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
+      if (typeof url === 'string' && url.includes('/protected')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, userId: 'user-1' }) });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/cards')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [] });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/groups')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockGroup] });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/votes') && opts?.method === 'POST') {
+        return Promise.resolve({ ok: false, status: 422, json: async () => ({ error: 'quota exceeded', remaining: 0 }) });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => mockVoteRetro });
+      }
+      if (typeof url === 'string' && url.includes('/auth/csrf-token')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ csrfToken: 'test-token' }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+
+    renderRetroPage();
+    await screen.findByTestId('remaining-votes');
+    fireEvent.click(screen.getByTestId('vote-btn-plus'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('vote-quota-msg')).toBeInTheDocument();
+    });
+  });
+
+  it('VOTE phase: clicking -Vote calls DELETE /votes and re-enables +Vote (AC-2)', async () => {
+    // Start with quota exceeded group (userVoteIds=5, remaining=0)
+    const exhaustedGroup = { ...mockGroup, userVoteIds: ['v1', 'v2', 'v3', 'v4', 'v5'], voteCount: 5 };
+    mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
+      if (typeof url === 'string' && url.includes('/protected')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, userId: 'user-1' }) });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/cards')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [] });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/groups')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [exhaustedGroup] });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1/votes/') && opts?.method === 'DELETE') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ id: 'v5', groupId: 'group-1', remaining: 1 }) });
+      }
+      if (typeof url === 'string' && url.includes('/retros/retro-1')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => mockVoteRetro });
+      }
+      if (typeof url === 'string' && url.includes('/auth/csrf-token')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ csrfToken: 'test-token' }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+
+    renderRetroPage();
+    await screen.findByTestId('remaining-votes');
+
+    // With 5 votes cast, quota is exceeded (computed from userVoteIds.length)
+    await waitFor(() => {
+      expect(screen.getByTestId('vote-quota-msg')).toBeInTheDocument();
+    });
+
+    // Click -Vote
+    fireEvent.click(screen.getByTestId('vote-btn-minus'));
+
+    // After retraction, remaining=1 → quota message gone, +Vote re-enabled
+    await waitFor(() => {
+      expect(screen.queryByTestId('vote-quota-msg')).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId('vote-btn-plus')).not.toBeDisabled();
   });
 });

@@ -214,6 +214,46 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
   });
 
   // ---------------------------------------------------------------------------
+  // GET /retros/:id/groups — list groups with cards and vote counts
+  // ---------------------------------------------------------------------------
+  app.get<{ Params: { id: string } }>('/retros/:id/groups', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+    const { id } = request.params;
+    const retro = await prisma.retro.findUnique({ where: { id } });
+    if (!retro) return reply.code(404).send({ error: 'Retro not found' });
+
+    const membership = await prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId: retro.teamId, userId } },
+    });
+    if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+    const groups = await prisma.group.findMany({
+      where: { retroId: id },
+      include: {
+        cards: true,
+        voteRecords: { select: { id: true, groupId: true, userId: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Count votes per group and include per-user vote records (IDs only) for retraction
+    const result = groups.map((g) => ({
+      id: g.id,
+      title: g.title,
+      retroId: g.retroId,
+      voteCount: g.voteRecords.length,
+      userVoteIds: g.voteRecords
+        .filter((v) => v.userId === userId)
+        .map((v) => v.id),
+      cards: g.cards.map(({ authorId: _a, ...rest }) => rest),
+    }));
+
+    return reply.code(200).send(result);
+  });
+
+  // ---------------------------------------------------------------------------
   // POST /retros/:id/groups — create a group; GROUP phase only
   // ---------------------------------------------------------------------------
   app.post<{ Params: { id: string }; Body: { title: string } }>(

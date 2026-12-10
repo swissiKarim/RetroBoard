@@ -95,6 +95,48 @@ if [ "$LOGIN_CODE" = "200" ]; then
     RETRO_BODY=$(echo "$RETRO_RESP" | head -1)
     echo "Create retro status: $RETRO_CODE"
     echo "Create retro body: $RETRO_BODY"
+
+    if [ "$RETRO_CODE" = "201" ]; then
+      RETRO_ID=$(echo "$RETRO_BODY" | sed 's/.*"id":"\([^"]*\)".*/\1/')
+      echo "Retro ID: $RETRO_ID"
+
+      # Advance retro through COLLECT → GROUP → VOTE phases so UI vote scenarios work
+
+      # Phase 1: COLLECT → GROUP
+      CSRF_RESP3=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+      CSRF_TOKEN3=$(echo "$CSRF_RESP3" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+      PHASE_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+        -X POST "$API_URL/retros/$RETRO_ID/phase" \
+        -H 'Content-Type: application/json' \
+        -H "x-csrf-token: $CSRF_TOKEN3" \
+        -d '{}')
+      PHASE_CODE=$(echo "$PHASE_RESP" | tail -1)
+      echo "Advance to GROUP status: $PHASE_CODE"
+
+      # Create a group in GROUP phase
+      CSRF_RESP4=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+      CSRF_TOKEN4=$(echo "$CSRF_RESP4" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+      GROUP_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+        -X POST "$API_URL/retros/$RETRO_ID/groups" \
+        -H 'Content-Type: application/json' \
+        -H "x-csrf-token: $CSRF_TOKEN4" \
+        -d '{"title":"Seed Group"}')
+      GROUP_CODE=$(echo "$GROUP_RESP" | tail -1)
+      echo "Create group status: $GROUP_CODE"
+
+      # Phase 2: GROUP → VOTE
+      CSRF_RESP5=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+      CSRF_TOKEN5=$(echo "$CSRF_RESP5" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+      PHASE_RESP2=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+        -X POST "$API_URL/retros/$RETRO_ID/phase" \
+        -H 'Content-Type: application/json' \
+        -H "x-csrf-token: $CSRF_TOKEN5" \
+        -d '{}')
+      PHASE_CODE2=$(echo "$PHASE_RESP2" | tail -1)
+      echo "Advance to VOTE status: $PHASE_CODE2"
+    else
+      echo "==> Seed: WARNING - create retro returned $RETRO_CODE, skipping phase advance"
+    fi
   else
     echo "==> Seed: WARNING - create team returned $TEAM_CODE, skipping retro creation"
   fi

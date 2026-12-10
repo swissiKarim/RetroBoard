@@ -91,6 +91,20 @@
     "ACTION": "Actions",
     "DONE": "Done"
   },
+  "vote": {
+    "remainingLabel": "Remaining votes",
+    "remaining": "{{remaining}} / {{total}} remaining",
+    "quotaExceeded": "No votes remaining",
+    "groupsLabel": "Groups",
+    "noGroups": "No groups yet.",
+    "voteCount": "{{count}} votes",
+    "plus": "+Vote",
+    "minus": "−Vote",
+    "castVote": "Cast vote for {{group}}",
+    "retractVote": "Retract vote from {{group}}",
+    "errorCast": "Failed to cast vote.",
+    "errorRetract": "Failed to retract vote."
+  },
   "language": {
     "switcher": "Language",
     "de": "DE",
