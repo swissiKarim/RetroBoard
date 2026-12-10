@@ -1,9 +1,9 @@
 import './i18n/config.js';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { LoginPage } from './pages/LoginPage.js';
 import { RegisterPage } from './pages/RegisterPage.js';
-import { LanguageSwitcher } from './components/LanguageSwitcher.js';
+import { DashboardPage } from './pages/DashboardPage.js';
+import { RetroPage } from './pages/RetroPage.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
@@ -45,17 +45,6 @@ function RegisterRoute() {
   return <RegisterPage onRegister={handleRegister} onNavigateLogin={() => navigate('/login')} />;
 }
 
-function Dashboard() {
-  const { t } = useTranslation();
-  return (
-    <main>
-      <LanguageSwitcher />
-      <h1 data-testid="app-title">{t('dashboard.title')}</h1>
-      <p>{t('dashboard.subtitle')}</p>
-    </main>
-  );
-}
-
 export function App() {
   return (
     <BrowserRouter>
@@ -63,7 +52,8 @@ export function App() {
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<LoginRoute />} />
         <Route path="/register" element={<RegisterRoute />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/retros/:id" element={<RetroPage />} />
       </Routes>
     </BrowserRouter>
   );

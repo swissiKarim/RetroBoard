@@ -181,6 +181,24 @@ export async function teamsRouter(app: FastifyInstance): Promise<void> {
   );
 
   // ---------------------------------------------------------------------------
+  // GET /teams — list all teams the authenticated user is a member of
+  // ---------------------------------------------------------------------------
+  app.get('/teams', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+
+    const memberships = await prisma.teamMember.findMany({
+      where: { userId },
+      include: { team: true },
+    });
+
+    const teams = memberships.map((m) => ({ ...m.team, role: m.role }));
+    return reply.code(200).send(teams);
+  });
+
+  // ---------------------------------------------------------------------------
   // GET /teams/:id/exists — lightweight existence check (kept for compatibility)
   // ---------------------------------------------------------------------------
   app.get<{ Params: { id: string } }>('/teams/:id/exists', async (request, reply) => {

@@ -38,7 +38,51 @@
   },
   "dashboard": {
     "title": "RetroBoard",
-    "subtitle": "Sprint-Retrospektiven einfach gemacht."
+    "subtitle": "Sprint-Retrospektiven einfach gemacht.",
+    "teamsHeading": "Meine Teams",
+    "retrosHeading": "Letzte Retros",
+    "createTeam": "Team erstellen",
+    "createRetro": "Retro erstellen",
+    "noTeams": "Noch keine Teams. Erstelle eines, um anzufangen.",
+    "noRetros": "Noch keine Retros.",
+    "inviteCopied": "Einladungslink kopiert!",
+    "copyInvite": "Einladungslink kopieren",
+    "teamSettings": "Team-Einstellungen",
+    "memberCount": "{{count}} Mitglied",
+    "memberCount_other": "{{count}} Mitglieder"
+  },
+  "createTeamForm": {
+    "title": "Neues Team erstellen",
+    "nameLabel": "Teamname",
+    "submit": "Erstellen",
+    "submitting": "Wird erstellt…",
+    "cancel": "Abbrechen",
+    "errorRequired": "Teamname ist erforderlich.",
+    "errorApi": "Team konnte nicht erstellt werden. Bitte versuche es erneut."
+  },
+  "createRetroForm": {
+    "title": "Neue Retro erstellen",
+    "titleLabel": "Retro-Titel",
+    "templateLabel": "Vorlage",
+    "teamLabel": "Team",
+    "submit": "Erstellen",
+    "submitting": "Wird erstellt…",
+    "cancel": "Abbrechen",
+    "errorRequired": "Titel und Vorlage sind erforderlich.",
+    "errorApi": "Retro konnte nicht erstellt werden. Bitte versuche es erneut.",
+    "tpl_START_STOP_CONTINUE": "Start / Stop / Continue",
+    "tpl_MAD_SAD_GLAD": "Mad / Sad / Glad",
+    "tpl_FOUR_LS": "4Ls"
+  },
+  "retro": {
+    "phaseLabel": "Phase",
+    "nextPhase": "Nächste Phase",
+    "confirmNextPhase": "Zur nächsten Phase wechseln?",
+    "addCard": "Karte hinzufügen",
+    "cardContent": "Karteninhalt",
+    "submitCard": "Absenden",
+    "cancelCard": "Abbrechen",
+    "noCards": "Noch keine Karten. Füge die erste hinzu!"
   },
   "phases": {
     "COLLECT": "Sammeln",
