@@ -91,6 +91,20 @@
     "ACTION": "Maßnahmen",
     "DONE": "Abgeschlossen"
   },
+  "vote": {
+    "remainingLabel": "Verbleibende Stimmen",
+    "remaining": "{{remaining}} / {{total}} verbleibend",
+    "quotaExceeded": "Keine Stimmen mehr übrig",
+    "groupsLabel": "Gruppen",
+    "noGroups": "Noch keine Gruppen.",
+    "voteCount": "{{count}} Stimmen",
+    "plus": "+Stimme",
+    "minus": "−Stimme",
+    "castVote": "Stimme für {{group}} abgeben",
+    "retractVote": "Stimme von {{group}} zurücknehmen",
+    "errorCast": "Stimme konnte nicht abgegeben werden.",
+    "errorRetract": "Stimme konnte nicht zurückgenommen werden."
+  },
   "language": {
     "switcher": "Sprache",
     "de": "DE",

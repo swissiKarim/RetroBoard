@@ -27,13 +27,12 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   PATCH /groups/:id assigns cards with optimistic locking (updatedAt token); 409 on
   stale updatedAt; Last-Write-Wins conflict resolution strategy.
 
-  US-14: Team and retro management UI — DashboardPage at /dashboard lists teams
-  (data-testid=team-list) and retros; Create Team button opens modal; invite link
-  copyable. RetroPage at /retros/:id shows phase-indicator, retro-nav, card-list
-  and add-card-btn (COLLECT phase). GET /teams and GET /retros added to API.
-  @fastify/cors enabled for 127.0.0.1 origins with credentials. start-web.sh sets
-  VITE_API_BASE=http://127.0.0.1:3000 so browser fetches reach the API directly.
-  seed-api.sh creates seed team and retro for UI scenarios.
+  US-14: Team and retro management UI — DashboardPage at /dashboard lists teams (data-testid=team-list)
+  and retros; Create Team button opens modal; invite link copyable. RetroPage at /retros/:id
+  shows phase-indicator, retro-nav, card-list and add-card-btn (COLLECT phase). GET
+  /teams and GET /retros added to API. @fastify/cors enabled for 127.0.0.1 origins
+  with credentials. start-web.sh sets VITE_API_BASE=http://127.0.0.1:3000 so browser
+  fetches reach the API directly. seed-api.sh creates seed team and retro for UI scenarios.
 
   US-09: Voting — POST /retros/:id/votes casts one vote (VOTE phase only); quota 5
   votes per participant per retro enforced server-side (422 on 6th vote); multiple
@@ -43,9 +42,18 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   US-15: COLLECT phase card creation UI — add-card-form always visible in COLLECT
   phase with card-column-select (one option per template column). Card textarea uses
   data-testid=card-content; submit button uses data-testid=card-submit. After submit,
-  new card appears in card-list (data-testid=card-list); first card gets
-  data-testid=card-item and data-testid=card-content. SSE card_created event
-  triggers card refresh without page reload.
+  new card appears in card-list (data-testid=card-list); first card gets data-testid=card-item
+  and data-testid=card-content. SSE card_created event triggers card refresh without
+  page reload.
+
+  US-17: VOTE phase UI — VOTE phase shows groups with their cards; each group has
+  +Vote (data-testid=vote-btn-plus) and -Vote (data-testid=vote-btn-minus) buttons;
+  remaining votes counter (data-testid=remaining-votes) shown prominently. Clicking
+  +Vote calls POST /retros/:id/votes; on HTTP 422 (quota exceeded) the UI disables
+  +Vote buttons and shows vote-quota-msg. Clicking -Vote calls DELETE and re-enables
+  buttons. Vote totals update live via SSE (vote_cast, vote_retracted events). GET
+  /retros/:id/groups added to API. seed-api.sh advances seed retro to VOTE phase with
+  a group so UI scenarios can interact with vote buttons.
 
   '
 components:
@@ -81,43 +89,72 @@ definition_of_done:
 - POST /teams creates team; creator becomes owner (ownerId set); returns 201
 - GET /teams returns list of teams for authenticated user; 401 for unauthenticated
 - GET /teams/:id returns 403 for non-members
-- POST /teams/:id/invites generates time-limited (24h) invite token; returns 201 with token
-- GET /invites/:token/accept adds user to team and invalidates token; returns 200 with joined=true
+- POST /teams/:id/invites generates time-limited (24h) invite token; returns 201 with
+  token
+- GET /invites/:token/accept adds user to team and invalidates token; returns 200
+  with joined=true
 - DELETE /teams/:id returns 204 for owner; cascades all Retros/Cards/Groups/Votes/Actions
 - DELETE /teams/:id returns 403 for non-owner
-- All API responses include X-Content-Type-Options nosniff and X-Frame-Options DENY via @fastify/helmet
+- All API responses include X-Content-Type-Options nosniff and X-Frame-Options DENY
+  via @fastify/helmet
 - DELETE /users/me returns 200 with deleted=true and removes user record (DSGVO erasure)
 - .env.example exists at repo root documenting all required env vars
-- PATCH /admin/users/:id returns 403 for non-admin; 200 with locked=true|false for ADMIN
+- PATCH /admin/users/:id returns 403 for non-admin; 200 with locked=true|false for
+  ADMIN
 - Locked user session cookie is rejected with 401 on /protected
-- POST /retros creates retro with COLLECT phase; only team members may create; returns 201
+- POST /retros creates retro with COLLECT phase; only team members may create; returns
+  201
 - GET /retros returns list of retros for authenticated user teams; 401 for unauthenticated
-- POST /retros/:id/phase advances phase strictly forward; returns 422 on backward/invalid; 403 for non-facilitator
+- POST /retros/:id/phase advances phase strictly forward; returns 422 on backward/invalid;
+  403 for non-facilitator
 - GET /retros/:id returns current phase and template columns
 - POST /retros/:id/cards returns 201 with content and column but without authorId
-- GET /retros/:id/cards in COLLECT phase returns only the caller's own cards (server-side filter)
+- GET /retros/:id/cards in COLLECT phase returns only the caller's own cards (server-side
+  filter)
 - GET /retros/:id/cards in GROUP+ phase returns all cards without authorId
 - Web app serves index.html on / with status 200 (US-13/SC-1)
 - Login page renders with login-email, login-password, login-submit data-testids (US-13/SC-2)
-- Register page renders with register-email, register-password, register-submit data-testids (US-13/SC-3)
-- All UI strings externalised into web/src/i18n/en.json and de.json via react-i18next (US-19/AC-1)
-- LanguageSwitcher with data-testid=language-switcher visible on all pages (US-19/AC-2, AC-3)
-- GET /retros/:id/events SSE endpoint returns 200 text/event-stream for authenticated members; 401 for unauthenticated (US-11/AC-1, AC-3)
-- GET /retros/:id/export/markdown returns 200 text/markdown with groups sorted by votes for DONE retros; 422 otherwise (US-11/AC-1, AC-3 export)
-- GET /retros/:id/export/pdf returns 200 application/pdf for DONE retros; 422 otherwise (US-11/AC-2, AC-3 export)
+- Register page renders with register-email, register-password, register-submit data-testids
+  (US-13/SC-3)
+- All UI strings externalised into web/src/i18n/en.json and de.json via react-i18next
+  (US-19/AC-1)
+- LanguageSwitcher with data-testid=language-switcher visible on all pages (US-19/AC-2,
+  AC-3)
+- GET /retros/:id/events SSE endpoint returns 200 text/event-stream for authenticated
+  members; 401 for unauthenticated (US-11/AC-1, AC-3)
+- GET /retros/:id/export/markdown returns 200 text/markdown with groups sorted by
+  votes for DONE retros; 422 otherwise (US-11/AC-1, AC-3 export)
+- GET /retros/:id/export/pdf returns 200 application/pdf for DONE retros; 422 otherwise
+  (US-11/AC-2, AC-3 export)
 - POST /retros/:id/groups creates group with title in GROUP phase; returns 201 (US-08/AC-1)
-- PATCH /groups/:id assigns cardIds to group with correct updatedAt; returns 200 with cardIds array (US-08/AC-1)
+- PATCH /groups/:id assigns cardIds to group with correct updatedAt; returns 200 with
+  cardIds array (US-08/AC-1)
 - PATCH /groups/:id returns 409 when updatedAt does not match stored value (US-08/AC-2)
 - POST /retros/:id/groups returns 422 outside GROUP phase (US-08/AC-3)
-- Dashboard at /dashboard shows team-list (data-testid=team-list) and retro-list; create-team-btn opens modal (US-14/AC-1)
+- Dashboard at /dashboard shows team-list (data-testid=team-list) and retro-list;
+  create-team-btn opens modal (US-14/AC-1)
 - RetroPage at /retros/:id shows card-list and add-card-btn in COLLECT phase (US-14/AC-2)
-- RetroPage has phase-indicator and retro-nav data-testids; phase name updates live via SSE (US-14/AC-3)
-- POST /retros/:id/votes casts vote in VOTE phase; returns 201 with remaining lte 4 (US-09/AC-1)
-- Multiple votes on same group allowed; 6th vote rejected with 422 and remaining=0 (US-09/AC-2)
-- DELETE /retros/:id/votes/:voteId retracts own vote; returns 200 with remaining gte 1 (US-09/AC-3)
+- RetroPage has phase-indicator and retro-nav data-testids; phase name updates live
+  via SSE (US-14/AC-3)
+- POST /retros/:id/votes casts vote in VOTE phase; returns 201 with remaining lte
+  4 (US-09/AC-1)
+- Multiple votes on same group allowed; 6th vote rejected with 422 and remaining=0
+  (US-09/AC-2)
+- DELETE /retros/:id/votes/:voteId retracts own vote; returns 200 with remaining gte
+  1 (US-09/AC-3)
 - COLLECT phase shows add-card-form and card-column-select always visible (US-15/AC-1)
-- Submitting card-content + card-submit calls POST /retros/:id/cards; card appears in card-list (US-15/AC-2)
+- Submitting card-content + card-submit calls POST /retros/:id/cards; card appears
+  in card-list (US-15/AC-2)
 - card-item and card-content data-testids present on card items in COLLECT phase (US-15/AC-3)
+- GET /retros/:id/groups returns groups with voteCount and userVoteIds for authenticated
+  members (US-17/AC-1)
+- VOTE phase shows groups with vote-btn-plus and vote-btn-minus per group; remaining-votes
+  counter prominent (US-17/AC-1, AC-3)
+- Clicking +Vote calls POST /retros/:id/votes; on 422 quota exceeded UI shows vote-quota-msg
+  and disables +Vote (US-17/AC-2)
+- Clicking -Vote calls DELETE /retros/:id/votes/:voteId; re-enables +Vote when remaining
+  > 0 (US-17/AC-2)
+- vote_cast and vote_retracted SSE events trigger group vote count refresh (US-17/AC-2)
 network:
   needs: []
 services:

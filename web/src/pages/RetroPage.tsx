@@ -12,6 +12,15 @@ interface Card {
   retroId: string;
 }
 
+interface Group {
+  id: string;
+  title: string;
+  retroId: string;
+  voteCount: number;
+  userVoteIds: string[];
+  cards: Card[];
+}
+
 interface Retro {
   id: string;
   title: string;
@@ -32,12 +41,17 @@ export function RetroPage() {
 
   const [retro, setRetro] = useState<Retro | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [cardContent, setCardContent] = useState('');
   const [cardColumn, setCardColumn] = useState('');
   const [addingCard, setAddingCard] = useState(false);
   const [advancingPhase, setAdvancingPhase] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Vote state
+  const [remaining, setRemaining] = useState<number>(5);
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [votingGroupId, setVotingGroupId] = useState<string | null>(null);
   const sseRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
@@ -50,6 +64,13 @@ export function RetroPage() {
       sseRef.current?.close();
     };
   }, [id]);
+
+  // Fetch groups whenever retro phase changes to VOTE or beyond
+  useEffect(() => {
+    if (retro && retro.phase !== 'COLLECT') {
+      void fetchGroups();
+    }
+  }, [retro?.phase]);
 
   async function fetchCurrentUser() {
     try {
@@ -72,6 +93,9 @@ export function RetroPage() {
         const data = (await res.json()) as Retro;
         setRetro(data);
         setCardColumn(getFirstColumn(data.template));
+        if (data.phase !== 'COLLECT') {
+          void fetchGroups();
+        }
       } else if (res.status === 401) {
         navigate('/login');
       }
@@ -92,6 +116,23 @@ export function RetroPage() {
     }
   }
 
+  async function fetchGroups() {
+    try {
+      const res = await fetch(`${API_BASE}/retros/${id}/groups`, { credentials: 'include' });
+      if (res.ok) {
+        const data = (await res.json()) as Group[];
+        setGroups(data);
+        // Recompute remaining from userVoteIds across all groups
+        const castVotes = data.reduce((sum, g) => sum + g.userVoteIds.length, 0);
+        const rem = 5 - castVotes;
+        setRemaining(rem);
+        setQuotaExceeded(rem <= 0);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   function startSSE() {
     if (!id) return;
     const es = new EventSource(`${API_BASE}/retros/${id}/events`, { withCredentials: true });
@@ -102,8 +143,14 @@ export function RetroPage() {
         if (event.type === 'phase_changed') {
           const d = event.data as { phase: string };
           setRetro((prev) => prev ? { ...prev, phase: d.phase } : prev);
+          if (d.phase !== 'COLLECT') {
+            void fetchGroups();
+          }
         } else if (event.type === 'card_created') {
           void fetchCards();
+        } else if (event.type === 'vote_cast' || event.type === 'vote_retracted') {
+          // Refresh groups to get updated vote counts
+          void fetchGroups();
         }
       } catch {
         // ignore
@@ -175,10 +222,14 @@ export function RetroPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
         credentials: 'include',
+        body: JSON.stringify({}),
       });
       if (res.ok) {
-        const data = (await res.json()) as { phase: string };
-        setRetro((prev) => prev ? { ...prev, phase: data.phase } : prev);
+        const updated = (await res.json()) as Retro;
+        setRetro(updated);
+        if (updated.phase !== 'COLLECT') {
+          void fetchGroups();
+        }
       } else {
         setError('Failed to advance phase.');
       }
@@ -189,8 +240,95 @@ export function RetroPage() {
     }
   }
 
+  async function handleVotePlus(groupId: string) {
+    if (!id || quotaExceeded || votingGroupId) return;
+    setVotingGroupId(groupId);
+    setError(null);
+    try {
+      const csrfRes = await fetch(`${API_BASE}/auth/csrf-token`, { credentials: 'include' });
+      const csrfData = (await csrfRes.json()) as { csrfToken?: string };
+      const csrfToken = csrfData.csrfToken ?? '';
+
+      const res = await fetch(`${API_BASE}/retros/${id}/votes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
+        credentials: 'include',
+        body: JSON.stringify({ groupId }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { id: string; groupId: string; remaining: number };
+        setRemaining(data.remaining);
+        setQuotaExceeded(data.remaining <= 0);
+        // Update group locally
+        setGroups((prev) =>
+          prev.map((g) =>
+            g.id === groupId
+              ? { ...g, voteCount: g.voteCount + 1, userVoteIds: [...g.userVoteIds, data.id] }
+              : g,
+          ),
+        );
+      } else if (res.status === 422) {
+        setQuotaExceeded(true);
+        setRemaining(0);
+      } else {
+        setError(t('vote.errorCast'));
+      }
+    } catch {
+      setError(t('vote.errorCast'));
+    } finally {
+      setVotingGroupId(null);
+    }
+  }
+
+  async function handleVoteMinus(groupId: string) {
+    if (!id || votingGroupId) return;
+    const group = groups.find((g) => g.id === groupId);
+    if (!group || group.userVoteIds.length === 0) return;
+    // Retract the most recent vote for this group
+    const voteId = group.userVoteIds[group.userVoteIds.length - 1];
+    setVotingGroupId(groupId);
+    setError(null);
+    try {
+      const csrfRes = await fetch(`${API_BASE}/auth/csrf-token`, { credentials: 'include' });
+      const csrfData = (await csrfRes.json()) as { csrfToken?: string };
+      const csrfToken = csrfData.csrfToken ?? '';
+
+      const res = await fetch(`${API_BASE}/retros/${id}/votes/${voteId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
+        credentials: 'include',
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { remaining: number };
+        setRemaining(data.remaining);
+        setQuotaExceeded(data.remaining <= 0);
+        // Update group locally
+        setGroups((prev) =>
+          prev.map((g) =>
+            g.id === groupId
+              ? {
+                  ...g,
+                  voteCount: g.voteCount - 1,
+                  userVoteIds: g.userVoteIds.filter((vid) => vid !== voteId),
+                }
+              : g,
+          ),
+        );
+      } else {
+        setError(t('vote.errorRetract'));
+      }
+    } catch {
+      setError(t('vote.errorRetract'));
+    } finally {
+      setVotingGroupId(null);
+    }
+  }
+
   const isFacilitator = retro && currentUser && retro.facilitatorId === currentUser.userId;
   const isCollectPhase = retro?.phase === 'COLLECT';
+  const isVotePhase = retro?.phase === 'VOTE';
 
   if (!retro) {
     return (
@@ -344,8 +482,84 @@ export function RetroPage() {
         </section>
       )}
 
-      {/* Other phases: show all cards grouped by column */}
-      {!isCollectPhase && (
+      {/* VOTE phase: groups with vote buttons and remaining counter */}
+      {isVotePhase && (
+        <section aria-labelledby="vote-heading">
+          <h2 id="vote-heading">{t('phases.VOTE')}</h2>
+
+          {/*
+            Remaining votes counter — prominent display.
+            data-testid="remaining-votes" (AC-1, AC-3)
+          */}
+          <div
+            data-testid="remaining-votes"
+            aria-live="polite"
+            aria-label={t('vote.remainingLabel')}
+          >
+            {t('vote.remaining', { remaining, total: 5 })}
+          </div>
+
+          {/*
+            Quota exceeded message — shown when remaining === 0.
+            data-testid="vote-quota-msg" (AC-2)
+          */}
+          {quotaExceeded && (
+            <div data-testid="vote-quota-msg" role="alert">
+              {t('vote.quotaExceeded')}
+            </div>
+          )}
+
+          {/* Groups list */}
+          <ul data-testid="vote-group-list" aria-label={t('vote.groupsLabel')}>
+            {groups.length === 0 ? (
+              <li data-testid="no-groups">{t('vote.noGroups')}</li>
+            ) : (
+              groups.map((group) => (
+                <li key={group.id} data-testid={`vote-group-${group.id}`}>
+                  <span data-testid={`group-title-${group.id}`}>{group.title}</span>
+                  <span data-testid={`group-vote-count-${group.id}`}>
+                    {t('vote.voteCount', { count: group.voteCount })}
+                  </span>
+
+                  {/* +Vote button — data-testid="vote-btn-plus" (AC-1, AC-3) */}
+                  <button
+                    data-testid="vote-btn-plus"
+                    type="button"
+                    onClick={() => void handleVotePlus(group.id)}
+                    disabled={quotaExceeded || votingGroupId !== null}
+                    aria-label={t('vote.castVote', { group: group.title })}
+                  >
+                    {t('vote.plus')}
+                  </button>
+
+                  {/* −Vote button — data-testid="vote-btn-minus" (AC-2, AC-3) */}
+                  <button
+                    data-testid="vote-btn-minus"
+                    type="button"
+                    onClick={() => void handleVoteMinus(group.id)}
+                    disabled={group.userVoteIds.length === 0 || votingGroupId !== null}
+                    aria-label={t('vote.retractVote', { group: group.title })}
+                  >
+                    {t('vote.minus')}
+                  </button>
+
+                  {/* Cards in this group */}
+                  <ul aria-label={`Cards in ${group.title}`}>
+                    {group.cards.map((card) => (
+                      <li key={card.id} data-testid={`vote-card-${card.id}`}>
+                        {card.content}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))
+            )}
+          </ul>
+        </section>
+      )}
+
+      {/* Other phases (GROUP, ACTIONS, DONE): show all cards grouped by column */}
+      {!isCollectPhase && !isVotePhase && (
         <section aria-labelledby="cards-heading-grouped">
           <h2 id="cards-heading-grouped">{t(`phases.${retro.phase}`)}</h2>
           <ul data-testid="card-list" aria-label="Cards">
