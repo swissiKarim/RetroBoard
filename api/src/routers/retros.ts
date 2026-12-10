@@ -459,6 +459,139 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
   );
 
   // ---------------------------------------------------------------------------
+  // POST /retros/:id/actions — create an action item; ACTIONS phase only
+  // Body: { title, assigneeId?, dueDate? (ISO 8601) }
+  // ---------------------------------------------------------------------------
+  app.post<{ Params: { id: string }; Body: { title: string; assigneeId?: string; dueDate?: string } }>(
+    '/retros/:id/actions',
+    { onRequest: csrf },
+    async (request, reply) => {
+      const userId = getSessionUserId(request);
+      if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+      const { id } = request.params;
+      const { title, assigneeId, dueDate } = request.body as {
+        title: string;
+        assigneeId?: string;
+        dueDate?: string;
+      };
+
+      if (!title) return reply.code(400).send({ error: 'title is required' });
+
+      const retro = await prisma.retro.findUnique({ where: { id } });
+      if (!retro) return reply.code(404).send({ error: 'Retro not found' });
+
+      const membership = await prisma.teamMember.findUnique({
+        where: { teamId_userId: { teamId: retro.teamId, userId } },
+      });
+      if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+      if (retro.phase !== 'ACTIONS') {
+        return reply.code(422).send({ error: 'Action items are only available in ACTIONS phase' });
+      }
+
+      let parsedDue: Date | null = null;
+      if (dueDate) {
+        parsedDue = new Date(dueDate);
+        if (isNaN(parsedDue.getTime())) {
+          return reply.code(400).send({ error: 'dueDate must be a valid ISO 8601 date' });
+        }
+      }
+
+      const action = await prisma.action.create({
+        data: {
+          title,
+          retroId: id,
+          assigneeId: assigneeId ?? null,
+          dueDate: parsedDue,
+        },
+      });
+
+      // Broadcast SSE event
+      broadcast(id, { type: 'action_created', data: { id: action.id, title: action.title } });
+
+      return reply.code(201).send({
+        id: action.id,
+        title: action.title,
+        assigneeId: action.assigneeId ?? null,
+        dueDate: action.dueDate ? (action.dueDate as Date).toISOString() : null,
+        done: action.done,
+        retroId: action.retroId,
+        createdAt: action.createdAt,
+      });
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // GET /retros/:id/actions — list actions for a retro.
+  // Prepends open (non-done) actions from the team's immediately preceding retro,
+  // flagged with { carriedOver: true }.
+  // ---------------------------------------------------------------------------
+  app.get<{ Params: { id: string } }>('/retros/:id/actions', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+    const { id } = request.params;
+    const retro = await prisma.retro.findUnique({ where: { id } });
+    if (!retro) return reply.code(404).send({ error: 'Retro not found' });
+
+    const membership = await prisma.teamMember.findUnique({
+      where: { teamId_userId: { teamId: retro.teamId, userId } },
+    });
+    if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+    // Find the immediately preceding retro for the same team
+    const prevRetro = await prisma.retro.findFirst({
+      where: {
+        teamId: retro.teamId,
+        id: { not: id },
+        createdAt: { lt: retro.createdAt },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    // Gather carried-over open actions from the previous retro
+    const carriedActions: Array<Record<string, unknown>> = [];
+    if (prevRetro) {
+      const prevActions = await prisma.action.findMany({
+        where: { retroId: prevRetro.id, done: false },
+        orderBy: { createdAt: 'asc' },
+      });
+      for (const a of prevActions) {
+        carriedActions.push({
+          id: a.id,
+          title: a.title,
+          assigneeId: a.assigneeId ?? null,
+          dueDate: a.dueDate ? (a.dueDate as Date).toISOString() : null,
+          done: a.done,
+          retroId: a.retroId,
+          createdAt: a.createdAt,
+          carriedOver: true,
+        });
+      }
+    }
+
+    // Current retro's own actions
+    const ownActions = await prisma.action.findMany({
+      where: { retroId: id },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const ownMapped = ownActions.map((a) => ({
+      id: a.id,
+      title: a.title,
+      assigneeId: a.assigneeId ?? null,
+      dueDate: a.dueDate ? (a.dueDate as Date).toISOString() : null,
+      done: a.done,
+      retroId: a.retroId,
+      createdAt: a.createdAt,
+      carriedOver: false,
+    }));
+
+    return reply.code(200).send([...carriedActions, ...ownMapped]);
+  });
+
+  // ---------------------------------------------------------------------------
   // POST /retros/:id/phase — advance phase strictly forward; facilitator only
   // ---------------------------------------------------------------------------
   app.post<{ Params: { id: string } }>(

@@ -55,6 +55,11 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   /retros/:id/groups added to API. seed-api.sh advances seed retro to VOTE phase with
   a group so UI scenarios can interact with vote buttons.
 
+  US-10: Action items — POST /retros/:id/actions creates action (title, assigneeId,
+  dueDate ISO 8601); available only in ACTIONS phase (422 otherwise); GET /retros/:id/actions
+  returns all actions for the retro, prepending open (non-done) actions from the team''s
+  immediately preceding retro flagged with {carriedOver: true}.
+
   '
 components:
 - name: app
@@ -155,6 +160,12 @@ definition_of_done:
 - Clicking -Vote calls DELETE /retros/:id/votes/:voteId; re-enables +Vote when remaining
   > 0 (US-17/AC-2)
 - vote_cast and vote_retracted SSE events trigger group vote count refresh (US-17/AC-2)
+- POST /retros/:id/actions creates action (title, assigneeId, dueDate); returns 201
+  in ACTIONS phase; 422 otherwise (US-10/AC-1, AC-3)
+- GET /retros/:id/actions returns all actions for retro; open actions from preceding
+  retro prepended with carriedOver=true (US-10/AC-2)
+- Vitest carry-forward test verifies action from retro N appears at position 0 with
+  carriedOver=true in retro N+1 (US-10/AC-3)
 network:
   needs: []
 services:
