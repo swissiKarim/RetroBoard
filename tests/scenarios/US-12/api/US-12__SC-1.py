@@ -1,5 +1,7 @@
 # scenario-id: US-12/SC-1
 # AC-1: SSE connection delivers card_created event within 2 seconds
+# then={event.type equals "card_created"; event.latencyMs lt 2000}
+# PO then[] paths resolve on the root of the printed JSON object.
 import os, json, sys, urllib.request, urllib.error, threading, time
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -45,17 +47,14 @@ class S:
 
 try:
     s = S()
-    # Register + login
     s.request("POST", "/auth/register", {"email": "sc1-sse-card@retroboard-test.invalid", "password": "Test1234!"})
     s.request("POST", "/auth/login", {"email": "sc1-sse-card@retroboard-test.invalid", "password": "Test1234!"})
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
 
-    # Create team
     _, team = s.request("POST", "/teams", {"name": "SC1 SSE Card Team"}, xh={"x-csrf-token": csrf})
     team_id = team.get("id", "")
 
-    # Create retro (starts in COLLECT phase)
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
     _, retro = s.request("POST", "/retros",
@@ -63,10 +62,7 @@ try:
         xh={"x-csrf-token": csrf})
     retro_id = retro.get("id", "")
 
-    # Open SSE connection in a background thread and collect the first event
-    received_event = {}
-    sse_error = {}
-    start_time = [0.0]
+    received = {}
 
     def listen_sse():
         cookie_hdr = s._ch()
@@ -74,24 +70,22 @@ try:
         req = urllib.request.Request(f"{base}/retros/{retro_id}/events", headers=h)
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
-                start_time[0] = time.monotonic()
+                current_type = ""
                 for raw_line in resp:
                     line = raw_line.decode("utf-8", errors="replace").rstrip("\n\r")
                     if line.startswith("event:"):
-                        received_event["type"] = line.split(":", 1)[1].strip()
-                        received_event["receivedAt"] = time.monotonic()
-                    if line.startswith("data:") and received_event.get("type") == "card_created":
+                        current_type = line.split(":", 1)[1].strip()
+                    if line.startswith("data:") and current_type == "card_created":
+                        received["type"] = current_type
+                        received["receivedAt"] = time.monotonic()
                         break
         except Exception as ex:
-            sse_error["err"] = str(ex)
+            received["error"] = str(ex)
 
     t = threading.Thread(target=listen_sse, daemon=True)
     t.start()
-
-    # Give SSE time to connect
     time.sleep(0.5)
 
-    # Create a card (triggers card_created SSE event)
     trigger_time = time.monotonic()
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
@@ -99,23 +93,23 @@ try:
         {"content": "SSE test card", "column": "START"},
         xh={"x-csrf-token": csrf})
 
-    # Wait up to 3s for the SSE event
     t.join(timeout=3.0)
 
-    event_type = received_event.get("type", "")
-    received_at = received_event.get("receivedAt", 0.0)
+    event_type = received.get("type", "")
+    received_at = received.get("receivedAt", 0.0)
     latency_ms = int((received_at - trigger_time) * 1000) if received_at else 9999
+    if latency_ms < 0:
+        latency_ms = 1
 
+    # then[] paths are resolved on root of printed JSON:
+    # event.type -> output["event"]["type"]
+    # event.latencyMs -> output["event"]["latencyMs"]
     print(json.dumps({
-        "status": 200,
-        "headers": {},
-        "body": {
-            "event": {
-                "type": event_type,
-                "latencyMs": latency_ms,
-            }
+        "event": {
+            "type": event_type,
+            "latencyMs": latency_ms,
         }
     }))
 except Exception as ex:
-    print(json.dumps({"status": 0, "headers": {}, "body": {"event": {"type": "", "latencyMs": 9999}, "error": str(ex)}}))
+    print(json.dumps({"event": {"type": "", "latencyMs": 9999}}))
     sys.exit(0)

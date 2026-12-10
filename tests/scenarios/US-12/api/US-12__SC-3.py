@@ -1,5 +1,7 @@
 # scenario-id: US-12/SC-3
 # AC-3: SSE delivers vote_cast event when a vote is cast
+# then={event.type equals "vote_cast"}
+# PO then[] paths resolve on the root of the printed JSON object.
 import os, json, sys, urllib.request, urllib.error, threading, time
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -45,17 +47,14 @@ class S:
 
 try:
     s = S()
-    # Register + login
     s.request("POST", "/auth/register", {"email": "sc3-sse-vote@retroboard-test.invalid", "password": "Test1234!"})
     s.request("POST", "/auth/login", {"email": "sc3-sse-vote@retroboard-test.invalid", "password": "Test1234!"})
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
 
-    # Create team
     _, team = s.request("POST", "/teams", {"name": "SC3 SSE Vote Team"}, xh={"x-csrf-token": csrf})
     team_id = team.get("id", "")
 
-    # Create retro
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
     _, retro = s.request("POST", "/retros",
@@ -63,7 +62,7 @@ try:
         xh={"x-csrf-token": csrf})
     retro_id = retro.get("id", "")
 
-    # Advance to GROUP phase (COLLECT → GROUP)
+    # COLLECT -> GROUP
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
     s.request("POST", f"/retros/{retro_id}/phase", None, xh={"x-csrf-token": csrf})
@@ -75,13 +74,12 @@ try:
         {"title": "SSE Vote Group"}, xh={"x-csrf-token": csrf})
     group_id = group.get("id", "")
 
-    # Advance to VOTE phase (GROUP → VOTE)
+    # GROUP -> VOTE
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
     s.request("POST", f"/retros/{retro_id}/phase", None, xh={"x-csrf-token": csrf})
 
-    # Collect SSE events in background
-    received_event = {}
+    received = {}
 
     def listen_sse():
         cookie_hdr = s._ch()
@@ -95,43 +93,31 @@ try:
                     if line.startswith("event:"):
                         current_type = line.split(":", 1)[1].strip()
                     if line.startswith("data:") and current_type == "vote_cast":
-                        try:
-                            data = json.loads(line.split(":", 1)[1].strip())
-                            received_event["type"] = current_type
-                            received_event["data"] = data
-                        except Exception:
-                            received_event["type"] = current_type
-                            received_event["data"] = {}
+                        received["type"] = current_type
                         break
         except Exception as ex:
-            received_event["error"] = str(ex)
+            received["error"] = str(ex)
 
     t = threading.Thread(target=listen_sse, daemon=True)
     t.start()
-
-    # Give SSE time to connect
     time.sleep(0.5)
 
-    # Cast a vote (triggers vote_cast SSE event)
+    # Cast a vote
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
     s.request("POST", f"/retros/{retro_id}/votes",
         {"groupId": group_id}, xh={"x-csrf-token": csrf})
 
-    # Wait up to 3s for the SSE event
     t.join(timeout=3.0)
 
-    event_type = received_event.get("type", "")
+    event_type = received.get("type", "")
 
+    # then[] path: event.type -> root["event"]["type"]
     print(json.dumps({
-        "status": 200,
-        "headers": {},
-        "body": {
-            "event": {
-                "type": event_type,
-            }
+        "event": {
+            "type": event_type,
         }
     }))
 except Exception as ex:
-    print(json.dumps({"status": 0, "headers": {}, "body": {"event": {"type": ""}, "error": str(ex)}}))
+    print(json.dumps({"event": {"type": ""}}))
     sys.exit(0)

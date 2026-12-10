@@ -1,5 +1,7 @@
 # scenario-id: US-12/SC-2
 # AC-2: SSE delivers phase_changed event when facilitator advances phase
+# then={event.type equals "phase_changed"; event.data.phase equals "GROUP"}
+# PO then[] paths resolve on the root of the printed JSON object.
 import os, json, sys, urllib.request, urllib.error, threading, time
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -45,17 +47,14 @@ class S:
 
 try:
     s = S()
-    # Register + login
     s.request("POST", "/auth/register", {"email": "sc2-sse-phase@retroboard-test.invalid", "password": "Test1234!"})
     s.request("POST", "/auth/login", {"email": "sc2-sse-phase@retroboard-test.invalid", "password": "Test1234!"})
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
 
-    # Create team
     _, team = s.request("POST", "/teams", {"name": "SC2 SSE Phase Team"}, xh={"x-csrf-token": csrf})
     team_id = team.get("id", "")
 
-    # Create retro (starts in COLLECT phase)
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
     _, retro = s.request("POST", "/retros",
@@ -63,8 +62,7 @@ try:
         xh={"x-csrf-token": csrf})
     retro_id = retro.get("id", "")
 
-    # Collect SSE events in background
-    received_event = {}
+    received = {}
 
     def listen_sse():
         cookie_hdr = s._ch()
@@ -80,42 +78,35 @@ try:
                     if line.startswith("data:") and current_type == "phase_changed":
                         try:
                             data = json.loads(line.split(":", 1)[1].strip())
-                            received_event["type"] = current_type
-                            received_event["data"] = data
                         except Exception:
-                            received_event["type"] = current_type
-                            received_event["data"] = {}
+                            data = {}
+                        received["type"] = current_type
+                        received["data"] = data
                         break
         except Exception as ex:
-            received_event["error"] = str(ex)
+            received["error"] = str(ex)
 
     t = threading.Thread(target=listen_sse, daemon=True)
     t.start()
-
-    # Give SSE time to connect
     time.sleep(0.5)
 
-    # Advance phase COLLECT → GROUP (triggers phase_changed with phase="GROUP")
+    # Advance phase COLLECT -> GROUP
     _, csrf_body = s.request("GET", "/auth/csrf-token")
     csrf = csrf_body.get("csrfToken", "")
     s.request("POST", f"/retros/{retro_id}/phase", None, xh={"x-csrf-token": csrf})
 
-    # Wait up to 3s for the SSE event
     t.join(timeout=3.0)
 
-    event_type = received_event.get("type", "")
-    event_data = received_event.get("data", {})
+    event_type = received.get("type", "")
+    event_data = received.get("data", {})
 
+    # then[] paths resolve on root: event.type, event.data.phase
     print(json.dumps({
-        "status": 200,
-        "headers": {},
-        "body": {
-            "event": {
-                "type": event_type,
-                "data": event_data,
-            }
+        "event": {
+            "type": event_type,
+            "data": event_data,
         }
     }))
 except Exception as ex:
-    print(json.dumps({"status": 0, "headers": {}, "body": {"event": {"type": "", "data": {}}, "error": str(ex)}}))
+    print(json.dumps({"event": {"type": "", "data": {}}}))
     sys.exit(0)
