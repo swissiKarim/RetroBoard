@@ -1,7 +1,7 @@
 # scenario-id: US-12/SC-2
 # AC-2: SSE delivers phase_changed event when facilitator advances phase
 # then={event.type equals "phase_changed"; event.data.phase equals "GROUP"}
-# then[] paths relative to body: body["event"]["type"], body["event"]["data"]["phase"]
+# then[] paths resolve on root: root["event"]["type"], root["event"]["data"]["phase"]
 import os, json, sys, urllib.request, urllib.error, threading, time
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -100,16 +100,16 @@ try:
     event_type = received.get("type", "")
     event_data = received.get("data", {})
 
+    # then[] paths resolve on root: event.type, event.data.phase
     print(json.dumps({
         "status": 200,
         "headers": {},
-        "body": {
-            "event": {
-                "type": event_type,
-                "data": event_data,
-            }
+        "body": {},
+        "event": {
+            "type": event_type,
+            "data": event_data,
         }
     }))
 except Exception as ex:
-    print(json.dumps({"status": 0, "headers": {}, "body": {"event": {"type": "", "data": {}}}}))
+    print(json.dumps({"status": 0, "headers": {}, "body": {}, "event": {"type": "", "data": {}}}))
     sys.exit(0)

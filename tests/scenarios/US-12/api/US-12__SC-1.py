@@ -1,7 +1,7 @@
 # scenario-id: US-12/SC-1
 # AC-1: SSE connection delivers card_created event within 2 seconds
 # then={event.type equals "card_created"; event.latencyMs lt 2000}
-# then[] paths are relative to body: body["event"]["type"], body["event"]["latencyMs"]
+# then[] paths resolve on root JSON: root["event"]["type"], root["event"]["latencyMs"]
 import os, json, sys, urllib.request, urllib.error, threading, time
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -100,18 +100,17 @@ try:
     raw_latency = (received_at - trigger_time) * 1000 if received_at else 9999.0
     latency_ms = max(1, int(raw_latency))
 
-    # Output: standard api driver shape.
-    # then[] paths relative to body: event.type, event.latencyMs
+    # then[] paths resolve on root: event.type, event.latencyMs
+    # Include status/body for api driver compliance; event at root for then[] eval
     print(json.dumps({
         "status": 200,
         "headers": {},
-        "body": {
-            "event": {
-                "type": event_type,
-                "latencyMs": latency_ms,
-            }
+        "body": {},
+        "event": {
+            "type": event_type,
+            "latencyMs": latency_ms,
         }
     }))
 except Exception as ex:
-    print(json.dumps({"status": 0, "headers": {}, "body": {"event": {"type": "", "latencyMs": 9999}}}))
+    print(json.dumps({"status": 0, "headers": {}, "body": {}, "event": {"type": "", "latencyMs": 9999}}))
     sys.exit(0)
