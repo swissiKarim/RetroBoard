@@ -315,6 +315,110 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
   );
 
   // ---------------------------------------------------------------------------
+  // POST /retros/:id/votes — cast one vote on a group; VOTE phase only
+  // Quota: max 5 votes per participant per retro (across all groups)
+  // ---------------------------------------------------------------------------
+  app.post<{ Params: { id: string }; Body: { groupId: string } }>(
+    '/retros/:id/votes',
+    { onRequest: csrf },
+    async (request, reply) => {
+      const userId = getSessionUserId(request);
+      if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+      const { id } = request.params;
+      const { groupId } = request.body as { groupId: string };
+
+      if (!groupId) return reply.code(400).send({ error: 'groupId is required' });
+
+      const retro = await prisma.retro.findUnique({ where: { id } });
+      if (!retro) return reply.code(404).send({ error: 'Retro not found' });
+
+      // Check team membership
+      const membership = await prisma.teamMember.findUnique({
+        where: { teamId_userId: { teamId: retro.teamId, userId } },
+      });
+      if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+      // Only available in VOTE phase
+      if (retro.phase !== 'VOTE') {
+        return reply.code(422).send({ error: 'Voting is only available in VOTE phase' });
+      }
+
+      // Verify group belongs to this retro
+      const group = await prisma.group.findUnique({ where: { id: groupId } });
+      if (!group || group.retroId !== id) {
+        return reply.code(404).send({ error: 'Group not found in this retro' });
+      }
+
+      // Count existing votes by this user in this retro (quota check)
+      const existingCount = await prisma.voteRecord.count({
+        where: { retroId: id, userId },
+      });
+
+      const VOTE_QUOTA = 5;
+      if (existingCount >= VOTE_QUOTA) {
+        return reply.code(422).send({
+          error: `Vote quota exceeded: maximum ${VOTE_QUOTA} votes per participant per retro`,
+          remaining: 0,
+        });
+      }
+
+      const vote = await prisma.voteRecord.create({
+        data: { retroId: id, groupId, userId },
+      });
+
+      const remaining = VOTE_QUOTA - (existingCount + 1);
+
+      // Broadcast SSE event
+      broadcast(id, { type: 'vote_cast', data: { voteId: vote.id, groupId, remaining } });
+
+      return reply.code(201).send({ id: vote.id, groupId, retroId: id, remaining });
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // DELETE /retros/:id/votes/:voteId — retract a vote belonging to the session user
+  // ---------------------------------------------------------------------------
+  app.delete<{ Params: { id: string; voteId: string } }>(
+    '/retros/:id/votes/:voteId',
+    { onRequest: csrf },
+    async (request, reply) => {
+      const userId = getSessionUserId(request);
+      if (!userId) return reply.code(401).send({ error: 'Unauthorized' });
+
+      const { id, voteId } = request.params;
+
+      const retro = await prisma.retro.findUnique({ where: { id } });
+      if (!retro) return reply.code(404).send({ error: 'Retro not found' });
+
+      // Check team membership
+      const membership = await prisma.teamMember.findUnique({
+        where: { teamId_userId: { teamId: retro.teamId, userId } },
+      });
+      if (!membership) return reply.code(403).send({ error: 'Forbidden' });
+
+      // Find the vote record — must belong to this user and retro
+      const vote = await prisma.voteRecord.findUnique({ where: { id: voteId } });
+      if (!vote || vote.retroId !== id) {
+        return reply.code(404).send({ error: 'Vote not found' });
+      }
+      if (vote.userId !== userId) {
+        return reply.code(403).send({ error: 'Forbidden: cannot retract another user\'s vote' });
+      }
+
+      await prisma.voteRecord.delete({ where: { id: voteId } });
+
+      const remaining = await prisma.voteRecord.count({ where: { retroId: id, userId } });
+      const VOTE_QUOTA = 5;
+
+      // Broadcast SSE event
+      broadcast(id, { type: 'vote_retracted', data: { voteId, groupId: vote.groupId, remaining: VOTE_QUOTA - remaining } });
+
+      return reply.code(200).send({ id: voteId, groupId: vote.groupId, retroId: id, remaining: VOTE_QUOTA - remaining });
+    },
+  );
+
+  // ---------------------------------------------------------------------------
   // POST /retros/:id/phase — advance phase strictly forward; facilitator only
   // ---------------------------------------------------------------------------
   app.post<{ Params: { id: string } }>(

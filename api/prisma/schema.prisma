@@ -52,6 +52,7 @@ model User {
   retros          Retro[]      @relation("FacilitatorRetros")
   cards           Card[]
   votes           Vote[]
+  voteRecords     VoteRecord[]
   actions         Action[]
 }
 
@@ -108,10 +109,11 @@ model Retro {
   facilitatorId String
   facilitator   User   @relation("FacilitatorRetros", fields: [facilitatorId], references: [id])
 
-  cards   Card[]
-  groups  Group[]
-  votes   Vote[]
-  actions Action[]
+  cards       Card[]
+  groups      Group[]
+  votes       Vote[]
+  voteRecords VoteRecord[]
+  actions     Action[]
 }
 
 model Card {
@@ -140,8 +142,9 @@ model Group {
   retroId String
   retro   Retro  @relation(fields: [retroId], references: [id], onDelete: Cascade)
 
-  cards Card[]
-  votes Vote[]
+  cards       Card[]
+  votes       Vote[]
+  voteRecords VoteRecord[]
 }
 
 model Vote {
@@ -159,6 +162,21 @@ model Vote {
   user   User   @relation(fields: [userId], references: [id])
 
   @@unique([retroId, groupId, userId])
+}
+
+// VoteRecord: one row per individual vote cast (for quota enforcement and retraction)
+model VoteRecord {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  retroId String
+  retro   Retro  @relation(fields: [retroId], references: [id], onDelete: Cascade)
+
+  groupId String
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
 }
 
 model Action {

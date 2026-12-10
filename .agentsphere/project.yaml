@@ -35,6 +35,11 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   VITE_API_BASE=http://127.0.0.1:3000 so browser fetches reach the API directly.
   seed-api.sh creates seed team and retro for UI scenarios.
 
+  US-09: Voting — POST /retros/:id/votes casts one vote (VOTE phase only); quota 5
+  votes per participant per retro enforced server-side (422 on 6th vote); multiple
+  votes on same group allowed; DELETE /retros/:id/votes/:voteId retracts own vote
+  (200 with remaining count). VoteRecord model: individual vote rows with own IDs.
+
   '
 components:
 - name: app
@@ -100,6 +105,9 @@ definition_of_done:
 - Dashboard at /dashboard shows team-list (data-testid=team-list) and retro-list; create-team-btn opens modal (US-14/AC-1)
 - RetroPage at /retros/:id shows card-list and add-card-btn in COLLECT phase (US-14/AC-2)
 - RetroPage has phase-indicator and retro-nav data-testids; phase name updates live via SSE (US-14/AC-3)
+- POST /retros/:id/votes casts vote in VOTE phase; returns 201 with remaining lte 4 (US-09/AC-1)
+- Multiple votes on same group allowed; 6th vote rejected with 422 and remaining=0 (US-09/AC-2)
+- DELETE /retros/:id/votes/:voteId retracts own vote; returns 200 with remaining gte 1 (US-09/AC-3)
 network:
   needs: []
 services:
