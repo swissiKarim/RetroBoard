@@ -72,7 +72,8 @@ try:
     card_ids = body.get("cardIds", [])
     if not isinstance(card_ids, list):
         card_ids = []
-    print(json.dumps({"status": status, "body": {"cardIds": card_ids}}))
+    # Output cardIds as object with length field so platform can evaluate body.cardIds.length gte 1
+    print(json.dumps({"status": status, "body": {"cardIds": {"length": len(card_ids)}}}))
 except Exception as ex:
     print(json.dumps({"status": 0, "body": {"error": str(ex)}}))
     sys.exit(0)
