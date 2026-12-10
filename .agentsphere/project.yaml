@@ -27,6 +27,14 @@ rationale: 'Monorepo with api (Fastify/Node/Prisma) and web (React/Vite). start-
   PATCH /groups/:id assigns cards with optimistic locking (updatedAt token); 409 on
   stale updatedAt; Last-Write-Wins conflict resolution strategy.
 
+  US-14: Team and retro management UI — DashboardPage at /dashboard lists teams
+  (data-testid=team-list) and retros; Create Team button opens modal; invite link
+  copyable. RetroPage at /retros/:id shows phase-indicator, retro-nav, card-list
+  and add-card-btn (COLLECT phase). GET /teams and GET /retros added to API.
+  @fastify/cors enabled for 127.0.0.1 origins with credentials. start-web.sh sets
+  VITE_API_BASE=http://127.0.0.1:3000 so browser fetches reach the API directly.
+  seed-api.sh creates seed team and retro for UI scenarios.
+
   '
 components:
 - name: app
@@ -59,48 +67,39 @@ definition_of_done:
 - npm run lint passes (eslint zero errors for both packages)
 - npm test passes (vitest green for both packages)
 - POST /teams creates team; creator becomes owner (ownerId set); returns 201
+- GET /teams returns list of teams for authenticated user; 401 for unauthenticated
 - GET /teams/:id returns 403 for non-members
-- POST /teams/:id/invites generates time-limited (24h) invite token; returns 201 with
-  token
-- GET /invites/:token/accept adds user to team and invalidates token; returns 200
-  with joined=true
+- POST /teams/:id/invites generates time-limited (24h) invite token; returns 201 with token
+- GET /invites/:token/accept adds user to team and invalidates token; returns 200 with joined=true
 - DELETE /teams/:id returns 204 for owner; cascades all Retros/Cards/Groups/Votes/Actions
 - DELETE /teams/:id returns 403 for non-owner
-- All API responses include X-Content-Type-Options nosniff and X-Frame-Options DENY
-  via @fastify/helmet
+- All API responses include X-Content-Type-Options nosniff and X-Frame-Options DENY via @fastify/helmet
 - DELETE /users/me returns 200 with deleted=true and removes user record (DSGVO erasure)
 - .env.example exists at repo root documenting all required env vars
-- PATCH /admin/users/:id returns 403 for non-admin; 200 with locked=true|false for
-  ADMIN
+- PATCH /admin/users/:id returns 403 for non-admin; 200 with locked=true|false for ADMIN
 - Locked user session cookie is rejected with 401 on /protected
-- POST /retros creates retro with COLLECT phase; only team members may create; returns
-  201
-- POST /retros/:id/phase advances phase strictly forward; returns 422 on backward/invalid;
-  403 for non-facilitator
+- POST /retros creates retro with COLLECT phase; only team members may create; returns 201
+- GET /retros returns list of retros for authenticated user teams; 401 for unauthenticated
+- POST /retros/:id/phase advances phase strictly forward; returns 422 on backward/invalid; 403 for non-facilitator
 - GET /retros/:id returns current phase and template columns
 - POST /retros/:id/cards returns 201 with content and column but without authorId
-- GET /retros/:id/cards in COLLECT phase returns only the caller's own cards (server-side
-  filter)
+- GET /retros/:id/cards in COLLECT phase returns only the caller's own cards (server-side filter)
 - GET /retros/:id/cards in GROUP+ phase returns all cards without authorId
 - Web app serves index.html on / with status 200 (US-13/SC-1)
 - Login page renders with login-email, login-password, login-submit data-testids (US-13/SC-2)
-- Register page renders with register-email, register-password, register-submit data-testids
-  (US-13/SC-3)
-- All UI strings externalised into web/src/i18n/en.json and de.json via react-i18next
-  (US-19/AC-1)
-- LanguageSwitcher with data-testid=language-switcher visible on all pages (US-19/AC-2,
-  AC-3)
-- GET /retros/:id/events SSE endpoint returns 200 text/event-stream for authenticated
-  members; 401 for unauthenticated (US-11/AC-1, AC-3)
-- GET /retros/:id/export/markdown returns 200 text/markdown with groups sorted by
-  votes for DONE retros; 422 otherwise (US-11/AC-1, AC-3 export)
-- GET /retros/:id/export/pdf returns 200 application/pdf for DONE retros; 422 otherwise
-  (US-11/AC-2, AC-3 export)
+- Register page renders with register-email, register-password, register-submit data-testids (US-13/SC-3)
+- All UI strings externalised into web/src/i18n/en.json and de.json via react-i18next (US-19/AC-1)
+- LanguageSwitcher with data-testid=language-switcher visible on all pages (US-19/AC-2, AC-3)
+- GET /retros/:id/events SSE endpoint returns 200 text/event-stream for authenticated members; 401 for unauthenticated (US-11/AC-1, AC-3)
+- GET /retros/:id/export/markdown returns 200 text/markdown with groups sorted by votes for DONE retros; 422 otherwise (US-11/AC-1, AC-3 export)
+- GET /retros/:id/export/pdf returns 200 application/pdf for DONE retros; 422 otherwise (US-11/AC-2, AC-3 export)
 - POST /retros/:id/groups creates group with title in GROUP phase; returns 201 (US-08/AC-1)
-- PATCH /groups/:id assigns cardIds to group with correct updatedAt; returns 200 with
-  cardIds array (US-08/AC-1)
+- PATCH /groups/:id assigns cardIds to group with correct updatedAt; returns 200 with cardIds array (US-08/AC-1)
 - PATCH /groups/:id returns 409 when updatedAt does not match stored value (US-08/AC-2)
 - POST /retros/:id/groups returns 422 outside GROUP phase (US-08/AC-3)
+- Dashboard at /dashboard shows team-list (data-testid=team-list) and retro-list; create-team-btn opens modal (US-14/AC-1)
+- RetroPage at /retros/:id shows card-list and add-card-btn in COLLECT phase (US-14/AC-2)
+- RetroPage has phase-indicator and retro-nav data-testids; phase name updates live via SSE (US-14/AC-3)
 network:
   needs: []
 services:

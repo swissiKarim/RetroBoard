@@ -49,3 +49,58 @@ if [ "$PROMOTE_CODE" = "200" ]; then
 else
   echo "==> Seed: WARNING - promote returned status $PROMOTE_CODE"
 fi
+
+# ---------------------------------------------------------------------------
+# Create a seed team and retro so UI scenarios can find them
+# ---------------------------------------------------------------------------
+echo "==> Seed: logging in as seed@test.com to create team and retro"
+LOGIN_RESP=$(curl -s -c /tmp/seed-cookies.txt -w "\n%{http_code}" -X POST "$API_URL/auth/login" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"seed@test.com","password":"SeedPass123!"}')
+LOGIN_CODE=$(echo "$LOGIN_RESP" | tail -1)
+echo "Login status: $LOGIN_CODE"
+
+if [ "$LOGIN_CODE" = "200" ]; then
+  # Get CSRF token
+  CSRF_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+  CSRF_TOKEN=$(echo "$CSRF_RESP" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+  echo "CSRF token: $CSRF_TOKEN"
+
+  # Create team
+  TEAM_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+    -X POST "$API_URL/teams" \
+    -H 'Content-Type: application/json' \
+    -H "x-csrf-token: $CSRF_TOKEN" \
+    -d '{"name":"Seed Team"}')
+  TEAM_CODE=$(echo "$TEAM_RESP" | tail -1)
+  TEAM_BODY=$(echo "$TEAM_RESP" | head -1)
+  echo "Create team status: $TEAM_CODE"
+  echo "Create team body: $TEAM_BODY"
+
+  if [ "$TEAM_CODE" = "201" ]; then
+    TEAM_ID=$(echo "$TEAM_BODY" | sed 's/.*"id":"\([^"]*\)".*/\1/')
+    echo "Team ID: $TEAM_ID"
+
+    # Refresh CSRF token before next mutating request
+    CSRF_RESP2=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt "$API_URL/auth/csrf-token")
+    CSRF_TOKEN2=$(echo "$CSRF_RESP2" | sed 's/.*"csrfToken":"\([^"]*\)".*/\1/')
+
+    # Create retro in that team
+    RETRO_RESP=$(curl -s -b /tmp/seed-cookies.txt -c /tmp/seed-cookies.txt -w "\n%{http_code}" \
+      -X POST "$API_URL/retros" \
+      -H 'Content-Type: application/json' \
+      -H "x-csrf-token: $CSRF_TOKEN2" \
+      -d "{\"title\":\"Seed Retro\",\"template\":\"START_STOP_CONTINUE\",\"teamId\":\"$TEAM_ID\"}")
+    RETRO_CODE=$(echo "$RETRO_RESP" | tail -1)
+    RETRO_BODY=$(echo "$RETRO_RESP" | head -1)
+    echo "Create retro status: $RETRO_CODE"
+    echo "Create retro body: $RETRO_BODY"
+  else
+    echo "==> Seed: WARNING - create team returned $TEAM_CODE, skipping retro creation"
+  fi
+else
+  echo "==> Seed: WARNING - login returned $LOGIN_CODE, skipping team/retro creation"
+fi
+
+# Clean up cookie jar
+rm -f /tmp/seed-cookies.txt

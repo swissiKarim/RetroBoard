@@ -38,7 +38,51 @@
   },
   "dashboard": {
     "title": "RetroBoard",
-    "subtitle": "Sprint retrospectives made simple."
+    "subtitle": "Sprint retrospectives made simple.",
+    "teamsHeading": "My Teams",
+    "retrosHeading": "Recent Retros",
+    "createTeam": "Create Team",
+    "createRetro": "Create Retro",
+    "noTeams": "No teams yet. Create one to get started.",
+    "noRetros": "No retros yet.",
+    "inviteCopied": "Invite link copied!",
+    "copyInvite": "Copy invite link",
+    "teamSettings": "Team settings",
+    "memberCount": "{{count}} member",
+    "memberCount_other": "{{count}} members"
+  },
+  "createTeamForm": {
+    "title": "Create a new team",
+    "nameLabel": "Team name",
+    "submit": "Create",
+    "submitting": "Creating…",
+    "cancel": "Cancel",
+    "errorRequired": "Team name is required.",
+    "errorApi": "Failed to create team. Please try again."
+  },
+  "createRetroForm": {
+    "title": "Create a new retro",
+    "titleLabel": "Retro title",
+    "templateLabel": "Template",
+    "teamLabel": "Team",
+    "submit": "Create",
+    "submitting": "Creating…",
+    "cancel": "Cancel",
+    "errorRequired": "Title and template are required.",
+    "errorApi": "Failed to create retro. Please try again.",
+    "tpl_START_STOP_CONTINUE": "Start / Stop / Continue",
+    "tpl_MAD_SAD_GLAD": "Mad / Sad / Glad",
+    "tpl_FOUR_LS": "4Ls"
+  },
+  "retro": {
+    "phaseLabel": "Phase",
+    "nextPhase": "Next Phase",
+    "confirmNextPhase": "Advance to next phase?",
+    "addCard": "Add Card",
+    "cardContent": "Card content",
+    "submitCard": "Submit",
+    "cancelCard": "Cancel",
+    "noCards": "No cards yet. Add the first one!"
   },
   "phases": {
     "COLLECT": "Collect",

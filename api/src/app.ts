@@ -10,6 +10,7 @@ import { sessionPlugin } from './plugins/session.js';
 import { csrfPlugin } from './plugins/csrf.js';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyHelmet from '@fastify/helmet';
+import fastifyCors from '@fastify/cors';
 
 export async function buildApp(opts: FastifyServerOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -36,6 +37,21 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
       maxAge: 15552000, // 180 days
       includeSubDomains: true,
     },
+  });
+
+  // CORS — allow the web frontend origin (dev + verify sandbox)
+  await app.register(fastifyCors, {
+    origin: (origin, cb) => {
+      // Allow requests with no origin (server-to-server, curl), or any localhost/127.0.0.1 origin
+      if (!origin) return cb(null, true);
+      const allowed =
+        origin.startsWith('http://localhost') ||
+        origin.startsWith('http://127.0.0.1') ||
+        origin.startsWith('https://localhost') ||
+        (process.env['CORS_ORIGIN'] ? origin === process.env['CORS_ORIGIN'] : false);
+      cb(null, allowed);
+    },
+    credentials: true,
   });
 
   // Rate limiting (global: false — only apply where config.rateLimit is set)

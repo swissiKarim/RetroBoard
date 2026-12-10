@@ -79,6 +79,30 @@ export async function retrosRouter(app: FastifyInstance): Promise<void> {
   );
 
   // ---------------------------------------------------------------------------
+  // GET /retros — list all retros for teams the authenticated user is a member of
+  // ---------------------------------------------------------------------------
+  app.get('/retros', async (request, reply) => {
+    const userId = getSessionUserId(request);
+    if (!userId) {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+
+    // Find all teams the user belongs to
+    const memberships = await prisma.teamMember.findMany({
+      where: { userId },
+      select: { teamId: true },
+    });
+    const teamIds = memberships.map((m) => m.teamId);
+
+    const retros = await prisma.retro.findMany({
+      where: { teamId: { in: teamIds } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return reply.code(200).send(retros);
+  });
+
+  // ---------------------------------------------------------------------------
   // GET /retros/:id — return current phase and template
   // ---------------------------------------------------------------------------
   app.get<{ Params: { id: string } }>('/retros/:id', async (request, reply) => {
