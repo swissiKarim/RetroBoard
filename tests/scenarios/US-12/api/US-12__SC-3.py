@@ -1,7 +1,7 @@
 # scenario-id: US-12/SC-3
 # AC-3: SSE delivers vote_cast event when a vote is cast
 # then={event.type equals "vote_cast"}
-# PO then[] paths resolve on the root of the printed JSON object.
+# then[] paths relative to body: body["event"]["type"]
 import os, json, sys, urllib.request, urllib.error, threading, time
 
 base = os.environ.get("ASB_SVC_API_URL", os.environ.get("ASB_API_BASE", "http://127.0.0.1:3000")).rstrip("/")
@@ -112,12 +112,15 @@ try:
 
     event_type = received.get("type", "")
 
-    # then[] path: event.type -> root["event"]["type"]
     print(json.dumps({
-        "event": {
-            "type": event_type,
+        "status": 200,
+        "headers": {},
+        "body": {
+            "event": {
+                "type": event_type,
+            }
         }
     }))
 except Exception as ex:
-    print(json.dumps({"event": {"type": ""}}))
+    print(json.dumps({"status": 0, "headers": {}, "body": {"event": {"type": ""}}}))
     sys.exit(0)
